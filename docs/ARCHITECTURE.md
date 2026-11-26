@@ -23,12 +23,36 @@ The plugin intercepts requests to `generativelanguage.googleapis.com`, transform
 
 ---
 
+## Fork Delta vs Upstream
+
+This checkout is a fork of [`NightCorpse/opencode-antigravity-auth`](https://github.com/NightCorpse/opencode-antigravity-auth)
+and tracks it through a configured `upstream` remote.
+
+| Area | Fork decision | Why |
+|---|---|---|
+| V2 entrypoint | `src/plugin-v2.ts`, **not** upstream's `src/v2.ts` | Targets the `@opencode/plugin` 2.x `Integration` / `ctx.*` API generation. Upstream's `v2.ts` does not typecheck against it (`credential.type === "external"` is unhandled). |
+| Quota state | In-memory only | `cachedQuota` / `cachedQuotaUpdatedAt` are legacy fields stripped on write; the CLI reports quota without persisting it. |
+| Package manager | pnpm (`pnpm-lock.yaml`) | One lockfile, one source of truth. |
+| Model catalog | `OPENCODE_ACTIVE_MODEL_DEFINITIONS` | Shared by `configure models` and V2 discovery so retired routes are never resurrected on reload. |
+
+When syncing upstream, expect a `modify/delete` conflict on `src/v2.ts` and
+`src/v2.test.ts`. Resolve both as **deleted**, then port any semantic change they
+carry into `src/plugin-v2.ts` and its tests:
+
+```bash
+git fetch upstream
+git merge upstream/main
+```
+
+---
+
 ## Module Structure
 
 ```
 src/
 ├── index.ts                 # Plugin exports
 ├── plugin.ts                # Main entry, fetch interceptor
+├── plugin-v2.ts             # OpenCode v2 entrypoint (fork-owned)
 ├── constants.ts             # Endpoints, headers, config
 ├── antigravity/
 │   └── oauth.ts             # OAuth token exchange
@@ -46,6 +70,8 @@ src/
     │   ├── schema.ts        # Zod config schema
     │   └── loader.ts        # Config file loading
     ├── accounts.ts          # Multi-account management
+    ├── account-models.ts    # Per-account model availability cache
+    ├── reload.ts            # `opencode reload` instead of a service restart
     ├── server.ts            # OAuth callback server
     └── debug.ts             # Debug logging
 ```

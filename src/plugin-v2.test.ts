@@ -87,6 +87,7 @@ interface TestProviderEditor {
 interface TestModelEditor {
   list: (providerID: string) => readonly Model.Info[]
   update: (providerID: string, modelID: string, update: (model: { package?: string }) => void) => void
+  remove: (providerID: string, modelID: string) => void
 }
 
 interface TestToolEditor {
@@ -192,7 +193,7 @@ function buildLegacy(options: {
     },
     provider: {
       models: vi.fn(async () => options.definitions ?? {
-        "antigravity-gemini": { name: "Gemini (Antigravity)" },
+        "antigravity-gemini-3.8-flash": { name: "Gemini 3.8 Flash (Antigravity)" },
       }),
     },
     tool: {},
@@ -240,6 +241,10 @@ function createContext(options: {
     update: (_providerID, modelID, update) => {
       const model = providerModels.find((candidate) => String(candidate.id) === modelID)
       if (model) update(model)
+    },
+    remove: (_providerID, modelID) => {
+      const index = providerModels.findIndex((candidate) => String(candidate.id) === modelID)
+      if (index >= 0) providerModels.splice(index, 1)
     },
   }
   const noEvents = (async function* (): AsyncIterable<unknown> {
@@ -312,8 +317,8 @@ describe("AntigravityV2Plugin", () => {
         callback: async (code) => ({ type: "success", refresh: `refresh-${code}`, access: "access-code", expires: 123 }),
       },
       definitions: {
-        "antigravity-gemini": {
-          name: "Gemini (Antigravity)",
+        "antigravity-gemini-3.8-flash": {
+          name: "Gemini 3.8 Flash (Antigravity)",
           variants: {
             "high-thinking": {
               thinkingLevel: "high",
@@ -344,15 +349,45 @@ describe("AntigravityV2Plugin", () => {
     expect(legacy.auth.methods[0]?.authorize).toHaveBeenCalledWith({ noBrowser: "true" })
     expect(hooks.integration.some((method) => method.method.type === "key")).toBe(true)
     expect(providerModels.map((model) => String(model.id))).toContain("custom-model")
-    expect(providerModels.map((model) => String(model.id))).toContain("antigravity-gemini")
+    expect(providerModels.map((model) => String(model.id))).toContain("antigravity-gemini-3.8-flash")
     const customPackage = `aisdk:${new URL("./google-provider.js", import.meta.url).href}`
     expect(custom.package).toBe(customPackage)
-    const discovered = providerModels.find((model) => String(model.id) === "antigravity-gemini")
+    const discovered = providerModels.find((model) => String(model.id) === "antigravity-gemini-3.8-flash")
     expect(discovered?.package).toBe(customPackage)
     expect(discovered?.variants.map((variant) => ({ id: String(variant.id), settings: variant.settings }))).toContainEqual({
       id: "high-thinking",
       settings: { thinkingConfig: { includeThoughts: true, thinkingLevel: "high" } },
     })
+  })
+
+  it("keeps the curated catalog and evicts retired Antigravity routes", async () => {
+    const loader: LegacyLoader = { apiKey: "", fetch: vi.fn() }
+    const legacy = buildLegacy({
+      loader,
+      authorization: {
+        method: "auto",
+        callback: async () => ({ type: "success" as const, refresh: "refresh-auto", access: "access-auto", expires: 1 }),
+      },
+      definitions: {
+        "antigravity-gemini-3.8-flash": { name: "Gemini 3.8 Flash (Antigravity)" },
+        "antigravity-gemini-3-pro": { name: "Gemini 3 Pro (Antigravity)" },
+        "antigravity-gemini-3.8-flash-tiered": { name: "Gemini 3.8 Flash Tiered (Antigravity)" },
+      },
+    })
+    core.create.mockReturnValue(async () => legacy)
+    core.loadConfig.mockReturnValue({ session_recovery: false })
+    const retired = providerModel("antigravity-gemini-3-pro")
+    const tiered = providerModel("antigravity-gemini-3.8-flash-tiered")
+    const custom = providerModel("custom-model")
+    const { context, providerModels } = createContext({ existingModels: [retired, tiered, custom] })
+
+    await setup(context)
+
+    const ids = providerModels.map((model) => String(model.id))
+    expect(ids).toContain("antigravity-gemini-3.8-flash")
+    expect(ids).toContain("custom-model")
+    expect(ids).not.toContain("antigravity-gemini-3-pro")
+    expect(ids).not.toContain("antigravity-gemini-3.8-flash-tiered")
   })
 
   it("registers automatic OAuth without a host refresh callback and maps API keys for the legacy loader", async () => {

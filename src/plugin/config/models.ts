@@ -128,6 +128,17 @@ export const OPENCODE_MODEL_DEFINITIONS: OpencodeModelDefinitions = {
       high: { thinkingLevel: "high" },
     },
   },
+  "antigravity-gemini-4-argon": {
+    name: "Gemini 4 Argon (Antigravity)",
+    temperature: false,
+    limit: { context: 1048576, output: 65536 },
+    modalities: DEFAULT_MODALITIES,
+    variants: {
+      low: { thinkingLevel: "low" },
+      medium: { thinkingLevel: "medium" },
+      high: { thinkingLevel: "high" },
+    },
+  },
   "antigravity-claude-sonnet-4-6": {
     name: "Claude Sonnet 4.6 (Antigravity)",
     limit: { context: 200000, output: 64000 },
@@ -142,7 +153,51 @@ export const OPENCODE_MODEL_DEFINITIONS: OpencodeModelDefinitions = {
       max: { thinkingConfig: { thinkingBudget: 32768 } },
     },
   },
+  ...Object.fromEntries(["opus", "sonnet"].map((family) => [
+      `antigravity-claude-${family}-5-5`,
+      {
+        name: `Claude ${family === "opus" ? "Opus" : "Sonnet"} 5.5 (Antigravity)`,
+        limit: { context: 1000000, output: 128000 },
+        modalities: { input: ["text", "image"], output: ["text"] },
+        variants: { low: { thinkingLevel: "low" }, medium: { thinkingLevel: "medium" }, high: { thinkingLevel: "high" } },
+      } satisfies OpencodeModelDefinition,
+    ])),
+  "antigravity-gpt-oss-120b-medium": {
+    name: "GPT-OSS 120B (Medium) (Antigravity)",
+    limit: { context: 131072, output: 32768 },
+    modalities: { input: ["text"], output: ["text"] },
+  },
+  "antigravity-gemini-2.5-pro": {
+    name: "Gemini 2.5 Pro (Antigravity)",
+    limit: { context: 1048576, output: 65535 },
+    modalities: DEFAULT_MODALITIES,
+  },
+  "antigravity-gemini-3.1-flash-lite": {
+    name: "Gemini 3.1 Flash Lite (Antigravity)",
+    limit: { context: 1048576, output: 65535 },
+    modalities: DEFAULT_MODALITIES,
+  },
+  "antigravity-gemini-3.5-flash-lite": {
+    name: "Gemini 3.5 Flash Lite (Antigravity)",
+    temperature: false,
+    limit: { context: 1048576, output: 65535 },
+    modalities: DEFAULT_MODALITIES,
+  },
+  "antigravity-gemini-3.1-flash-image": {
+    name: "Gemini 3.1 Flash Image (Antigravity)",
+    limit: { context: 65536, output: 65536 },
+    modalities: { input: ["text", "image"], output: ["text", "image"] },
+  },
 };
+
+/** Focused agy-style catalog, independent of account plans. Legacy definitions
+ * remain available to request resolvers but are not exposed or configured.
+ */
+export const OPENCODE_ACTIVE_MODEL_DEFINITIONS: OpencodeModelDefinitions = Object.fromEntries(
+  Object.entries(OPENCODE_MODEL_DEFINITIONS).filter(([id]) =>
+    id === "antigravity-gemini-3.8-flash" || id === "antigravity-gemini-4-argon" ||
+    id.startsWith("antigravity-claude-") || id === "antigravity-gpt-oss-120b-medium"),
+);
 
 function modelIdFromGeminiName(name: string | undefined): string | null {
   if (!name) return null;

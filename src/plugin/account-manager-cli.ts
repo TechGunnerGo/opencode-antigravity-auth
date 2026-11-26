@@ -16,6 +16,7 @@ import {
   type AccountStorageV4,
 } from "./storage";
 import { checkAccountsQuota } from "./quota";
+import { refreshStoredAccountModels } from "./account-models";
 import {
   formatRefreshParts,
   parseRefreshParts,
@@ -33,6 +34,7 @@ import { AntigravityTokenRefreshError, refreshAccessToken } from "./token";
 import { createInterface } from "node:readline/promises";
 import { stdin as input, stdout as output } from "node:process";
 import { exec } from "node:child_process";
+import { reloadOpencodeConfiguration } from "./reload";
 import type { PluginClient } from "./types";
 
 const MAX_OAUTH_ACCOUNTS = 10;
@@ -415,7 +417,7 @@ export async function displayAccountsQuota(
       const empty = width - filled;
       const color = getColor(remaining);
       const bar = `${color}${"█".repeat(filled)}${colors.reset}${"░".repeat(empty)}`;
-      const pct = `${color}${Math.round(remaining * 100)}%${colors.reset}`.padStart(
+      const pct = `${color}${(remaining * 100).toFixed(2)}%${colors.reset}`.padStart(
         4 + color.length + colors.reset.length,
       );
       return `${bar} ${pct}`;
@@ -440,13 +442,30 @@ export async function displayAccountsQuota(
 
     // Display Antigravity quota
     const hasAntigravity =
-      res.quota && Object.keys(res.quota.groups).length > 0;
+      res.quota && (res.quota.usageGroups?.length || Object.keys(res.quota.groups).length > 0);
     console.log(`  │`);
     console.log(`  └─ Antigravity Quota`);
     if (!hasAntigravity) {
       const errorMsg =
         res.quota?.error || "No quota information available";
       console.log(`     └─ ${errorMsg}`);
+    } else if (res.quota?.usageGroups) {
+      res.quota.usageGroups.forEach((group, groupIndex, groups) => {
+        const lastGroup = groupIndex === groups.length - 1;
+        const groupName = group.displayName === "Gemini Models" ? "Gemini Flash and Pro" : group.displayName;
+        console.log(`     ${lastGroup ? "└─" : "├─"} ${groupName}`);
+        const windowOrder = (window?: string): number => window === "5h" ? 0 : window === "weekly" ? 1 : 2;
+        const buckets = [...group.buckets].sort((a, b) => windowOrder(a.window) - windowOrder(b.window));
+        buckets.forEach((bucket, bucketIndex) => {
+          const label = bucket.window ? `[${bucket.window}]` : bucket.displayName;
+          const remaining = bucket.disabled ? "Unavailable"
+            : bucket.remainingFraction !== undefined ? createProgressBar(bucket.remainingFraction)
+            : bucket.remainingAmount !== undefined ? `${bucket.remainingAmount} remaining` : "Quota unknown";
+          const prefix = lastGroup ? "   " : "│  ";
+          const connector = bucketIndex === buckets.length - 1 ? "└─" : "├─";
+          console.log(`     ${prefix}${connector} ${label.padEnd(10)} ${remaining}${formatReset(bucket.resetTime)}`);
+        });
+      });
     } else {
       const groups = res.quota!.groups;
       const groupEntries = [
@@ -467,6 +486,8 @@ export async function displayAccountsQuota(
     console.log("");
 
     // Quota data is in-memory only; the CLI process reports it and moves on.
+    // Upstream's cachedQuota persistence is intentionally not adopted: the
+    // storage layer strips these fields on write (LEGACY_FIELDS in storage.ts).
     if (res.updatedAccount) {
       storage.accounts[res.index] = res.updatedAccount;
       storageUpdated = true;
@@ -481,14 +502,6 @@ export async function displayAccountsQuota(
 /**
  * Runs the interactive Antigravity account manager in the terminal.
  */
-export function restartOpencodeServiceSafely(): void {
-  try {
-    exec("opencode service restart", () => {});
-  } catch {
-    // Non-critical background sync
-  }
-}
-
 export async function runInteractiveAccountManager(
   args: string[] = process.argv.slice(2),
   client: PluginClient = createDummyClient(),
@@ -500,6 +513,7 @@ export async function runInteractiveAccountManager(
     process.env.SSH_TTY ||
     process.env.OPENCODE_HEADLESS
   );
+  await refreshStoredAccountModels(client, providerId);
 
   // Handle direct command-line arguments (e.g. "quota" or "-q")
   const firstArg = args[0]?.toLowerCase();
@@ -554,7 +568,7 @@ export async function runInteractiveAccountManager(
             acc.enabled = acc.enabled === false;
             acc.enabledUpdatedAt = Date.now();
             await saveAccounts(existingStorage);
-            restartOpencodeServiceSafely();
+            await reloadOpencodeConfiguration();
             console.log(
               `\nAccount ${acc.email || menuResult.toggleAccountIndex + 1} ${acc.enabled ? "enabled" : "disabled"}.\n`,
             );
@@ -755,7 +769,7 @@ export async function runInteractiveAccountManager(
           existingStorage.accounts[menuResult.deleteAccountIndex];
         if (deletedAccount) {
           await removeAccountFromStorage(deletedAccount.refreshToken);
-          restartOpencodeServiceSafely();
+          await reloadOpencodeConfiguration();
         }
         console.log("\nAccount deleted.\n");
         await pressEnterToContinue();
@@ -764,7 +778,7 @@ export async function runInteractiveAccountManager(
 
       if (menuResult.deleteAll) {
         await clearAccounts();
-        restartOpencodeServiceSafely();
+        await reloadOpencodeConfiguration();
         console.log("\nAll accounts deleted.\n");
         await pressEnterToContinue();
         continue;
@@ -878,7 +892,7 @@ export async function runInteractiveAccountManager(
               activeIndex: currentStorage.activeIndex,
               activeIndexByFamily: currentStorage.activeIndexByFamily,
             });
-            restartOpencodeServiceSafely();
+            await reloadOpencodeConfiguration();
           }
         }
 
@@ -979,7 +993,7 @@ export async function runInteractiveAccountManager(
         addedCount++;
         const isFirst = addedCount === 1;
         await persistAccountPoolHelper([result], isFirst && startFresh);
-        restartOpencodeServiceSafely();
+        await reloadOpencodeConfiguration();
 
         console.log(
           `\n✓ Account authenticated${result.email ? ` (${result.email})` : ""}`,
@@ -1075,7 +1089,7 @@ export async function runInteractiveAccountManager(
     }
 
     await persistAccountPoolHelper([result], true);
-    restartOpencodeServiceSafely();
+    await reloadOpencodeConfiguration();
 
     console.log(
       `\n✓ Account authenticated${result.email ? ` (${result.email})` : ""}\n`,

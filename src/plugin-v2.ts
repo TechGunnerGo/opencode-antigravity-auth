@@ -10,13 +10,24 @@ import { loadConfig } from "./plugin/config/index.ts"
 import { parseRefreshParts } from "./plugin/auth.ts"
 import { createLogger } from "./plugin/logger.ts"
 import { writeConsoleLog } from "./plugin/logging-utils.ts"
-import type { OpencodeModelDefinition } from "./plugin/config/models.ts"
+import { OPENCODE_ACTIVE_MODEL_DEFINITIONS, type OpencodeModelDefinition } from "./plugin/config/models.ts"
 import type { AuthDetails, LoaderResult, PluginClient, ProviderModel } from "./plugin/types.ts"
 
 const PROVIDER_ID = ANTIGRAVITY_PROVIDER_ID
 const METHOD_ID = "antigravity"
 const GOOGLE_PACKAGE = `aisdk:${new URL("./google-provider.js", import.meta.url).href}`
 const log = createLogger("opencode-v2")
+
+// The curated catalog is shared with `configure models`. Retired Antigravity
+// routes stay resolvable for existing sessions but must never be re-registered,
+// otherwise a reload resurrects the models the config just removed.
+const PUBLIC_MODEL_IDS = new Set(
+  Object.keys(OPENCODE_ACTIVE_MODEL_DEFINITIONS).filter((id) => id.startsWith("antigravity-")),
+)
+
+function isUnavailableModel(id: string): boolean {
+  return id.startsWith("antigravity-") && !PUBLIC_MODEL_IDS.has(id)
+}
 
 function isLoader(value: LoaderResult | Record<string, unknown>): value is LoaderResult {
   return typeof value.fetch === "function"
@@ -178,7 +189,9 @@ export const AntigravityV2Plugin = Plugin.define({
     let sourceModels: Model.Info[] = []
     const discoverModels = async () => {
       const definitions = await legacy.provider?.models?.({ id: PROVIDER_ID }, { auth: await getAuth() }) ?? {}
-      sourceModels = Object.entries(definitions).map(([id, definition]) => toModel(id, definition))
+      sourceModels = Object.entries(definitions)
+        .filter(([id]) => PUBLIC_MODEL_IDS.has(id))
+        .map(([id, definition]) => toModel(id, definition))
     }
     await discoverModels()
     await ctx.provider.transform((editor) => {
@@ -202,6 +215,9 @@ export const AntigravityV2Plugin = Plugin.define({
         provider.activation = "enabled"
       })
       const models = new Map(existing.models)
+      for (const id of models.keys()) {
+        if (isUnavailableModel(id)) models.delete(id)
+      }
       for (const model of sourceModels) {
         if (!models.has(model.id)) models.set(model.id, model)
       }
@@ -209,7 +225,12 @@ export const AntigravityV2Plugin = Plugin.define({
     })
     await ctx.model.transform((editor) => {
       for (const model of editor.list(PROVIDER_ID)) {
-        editor.update(PROVIDER_ID, String(model.id), (model) => { model.package = GOOGLE_PACKAGE })
+        const id = String(model.id)
+        if (isUnavailableModel(id)) {
+          editor.remove(PROVIDER_ID, id)
+          continue
+        }
+        editor.update(PROVIDER_ID, id, (model) => { model.package = GOOGLE_PACKAGE })
       }
     })
     await ctx.aisdk.hook("sdk", async (event) => {

@@ -314,6 +314,10 @@ describe("Antigravity transport through @ai-sdk/google", () => {
     expect(result.content).toContainEqual(expect.objectContaining({ type: "text", text: "transport response" }))
     const transport = requests.find((request) => request.url.includes("v1internal:generateContent"))
     expect(new Headers(transport?.init?.headers).get("authorization")).toBe("Bearer oauth-access-b")
-    expect(requests.some((request) => String(request.init?.body).includes("stored-refresh-a"))).toBe(false)
+    // Per-account availability probing legitimately refreshes stored accounts
+    // against the token endpoint. The transport must never carry another
+    // account's refresh token anywhere else.
+    const nonTokenRequests = requests.filter((request) => !request.url.includes("oauth2.googleapis.com/token"))
+    expect(nonTokenRequests.some((request) => String(request.init?.body).includes("stored-refresh-a"))).toBe(false)
   })
 })
