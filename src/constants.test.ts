@@ -1,21 +1,49 @@
-import { describe, it, expect } from "vitest"
+import { describe, it, expect, vi } from "vitest"
 import {
-  ANTIGRAVITY_CLI_USER_AGENT,
-  ANTIGRAVITY_ARGON_CLI_USER_AGENT,
+  ANTIGRAVITY_CLI_VERSION_FALLBACK,
+  ANTIGRAVITY_VERSION_FALLBACK,
   ANTIGRAVITY_ENDPOINT_DAILY,
   ANTIGRAVITY_ENDPOINT_FALLBACKS,
+  compareVersions,
+  getArgonCliUserAgent,
+  getCliUserAgent,
   getRandomizedHeaders,
+  setAntigravityVersion,
   type HeaderSet,
 } from "./constants.ts"
 
 describe("Antigravity CLI identity", () => {
-  it("uses the newer CLI identity for Argon entitlement", () => {
-    expect(ANTIGRAVITY_ARGON_CLI_USER_AGENT).toMatch(/^antigravity\/cli\/1\.4\.0 /)
-    expect(ANTIGRAVITY_ARGON_CLI_USER_AGENT).toContain("auth_method=consumer")
+  it("presents the resolved CLI version on the Argon route", () => {
+    expect(getArgonCliUserAgent()).toMatch(/^antigravity\/cli\/\d+\.\d+\.\d+ \(aidev_client; /)
+    expect(getArgonCliUserAgent()).toContain("auth_method=consumer")
   })
-  it("includes the CLI product and consumer auth method", () => {
-    expect(ANTIGRAVITY_CLI_USER_AGENT).toMatch(/^antigravity\/cli\/1\.1\.24 /)
-    expect(ANTIGRAVITY_CLI_USER_AGENT).toContain("auth_method=consumer")
+
+  it("presents the resolved CLI version on the Gemini 3.8 route", () => {
+    expect(getCliUserAgent()).toMatch(/^antigravity\/cli\/\d+\.\d+\.\d+ \(aidev_client; /)
+    expect(getCliUserAgent()).toContain("auth_method=consumer")
+  })
+
+  it("reads the version at call time, not at import time", async () => {
+    vi.resetModules()
+    const fresh = await import("./constants.ts")
+    const before = fresh.getArgonCliUserAgent()
+    fresh.setAntigravityCliVersion("9.9.9")
+    expect(before).not.toContain("9.9.9")
+    expect(fresh.getArgonCliUserAgent()).toContain("antigravity/cli/9.9.9 ")
+  })
+})
+
+describe("identity version floors", () => {
+  it("floors the hub identity at the current App release", () => {
+    expect(compareVersions(ANTIGRAVITY_VERSION_FALLBACK, "2.35.2")).toBeGreaterThanOrEqual(0)
+  })
+
+  it("floors the CLI identity at the current CLI release", () => {
+    expect(compareVersions(ANTIGRAVITY_CLI_VERSION_FALLBACK, "1.5.16")).toBeGreaterThanOrEqual(0)
+  })
+
+  it("never regresses the hub identity", () => {
+    expect(setAntigravityVersion("0.0.1")).toBe(false)
   })
 })
 

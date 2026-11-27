@@ -31,9 +31,32 @@ opencode auth login
 ```
 
 ### "This version of Antigravity is no longer supported"
-This almost always means an outdated Antigravity `User-Agent` is still being used.
 
-1) Stop any running OpenCode processes (stale processes can overwrite your accounts file):
+The backend version-gates the client identity the plugin presents, on two
+independent lines:
+
+| Identity | Header | Line |
+|---|---|---|
+| `Antigravity/<v>` | IDE `User-Agent` | App / hub |
+| `antigravity/cli/<v>` | CLI `User-Agent` | `agy` CLI |
+
+The plugin resolves both from the official changelog at startup and only ever
+raises them, so this error means one of:
+
+1. **A stale plugin build is loaded.** OpenCode cached an older version.
+2. **Google raised the floor past the bundled fallback** and the changelog fetch
+   is blocked — corporate proxy, strict firewall, or offline.
+3. **A long-running process predates the current release.** This self-heals: a
+   rejected request triggers a background re-resolve, and the error body carries
+   a `[Version Gate]` block telling you to retry.
+
+To confirm what is actually being sent, check the `[Debug Info]` block in the
+error body and the `x-antigravity-version-gate` response header — both report the
+identity in use.
+
+If the error persists:
+
+1) Stop any running OpenCode processes (a stale process can overwrite your accounts file):
 
 **macOS/Linux:**
 ```bash
@@ -45,7 +68,7 @@ pkill -f opencode || true
 Stop-Process -Name "opencode" -Force -ErrorAction SilentlyContinue
 ```
 
-2) Clear the plugin caches and re-authenticate:
+2) Clear the plugin caches so the current build is loaded:
 
 **macOS/Linux:**
 ```bash
@@ -62,6 +85,9 @@ Remove-Item "$env:LOCALAPPDATA\opencode\Cache\node_modules\opencode-antigravity-
 Remove-Item "$env:USERPROFILE\.bun\install\cache\opencode-antigravity-auth*" -Recurse -Force -ErrorAction SilentlyContinue
 opencode auth login
 ```
+
+3) If your network blocks `antigravity.google`, upgrade the plugin: the bundled
+   fallbacks are then the only identity source available.
 
 ### Behavior doesn't match the version you just installed/built
 

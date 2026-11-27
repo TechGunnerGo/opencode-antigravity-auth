@@ -8,7 +8,7 @@ import {
 } from "./request";
 import { DEFAULT_CONFIG } from "./config";
 import { initializeDebug } from "./debug";
-import { ANTIGRAVITY_ARGON_CLI_USER_AGENT, ANTIGRAVITY_CLI_USER_AGENT, SKIP_THOUGHT_SIGNATURE } from "../constants";
+import { getArgonCliUserAgent, getCliUserAgent, SKIP_THOUGHT_SIGNATURE } from "../constants";
 import { cacheSignature, getCachedSignature, clearSignatureCache } from "./cache";
 import * as config from "./config";
 import type { SignatureStore, ThoughtBuffer, StreamingCallbacks, StreamingOptions } from "./core/streaming/types";
@@ -1477,7 +1477,7 @@ describe("Gemini 4 Argon requests", () => {
       "token",
       "project",
     );
-    expect(new Headers(result.init.headers).get("User-Agent")).toBe(ANTIGRAVITY_CLI_USER_AGENT);
+    expect(new Headers(result.init.headers).get("User-Agent")).toBe(getCliUserAgent());
     expect(result.effectiveModel).toBe("gemini-3.8-flash-medium");
   });
 
@@ -1497,7 +1497,7 @@ describe("Gemini 4 Argon requests", () => {
       const body = JSON.parse(result.init.body as string);
       expect(result.effectiveModel).toBe(`gemini-4-argon-${level}`);
       expect(body.model).toBe(`gemini-4-argon-${level}`);
-      expect(new Headers(result.init.headers).get("User-Agent")).toBe(ANTIGRAVITY_ARGON_CLI_USER_AGENT);
+      expect(new Headers(result.init.headers).get("User-Agent")).toBe(getArgonCliUserAgent());
       expect(body.request.generationConfig.thinkingConfig.thinkingLevel).toBe(level);
       expect(body.request.generationConfig.thinkingConfig).not.toHaveProperty("thinkingBudget");
     });

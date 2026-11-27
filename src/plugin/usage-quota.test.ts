@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { __testExports, fetchAccountQuotaSummary } from "./quota";
-import { ANTIGRAVITY_ARGON_CLI_USER_AGENT } from "../constants";
+import { getArgonCliUserAgent } from "../constants";
 
 const summary = {
   groups: [
@@ -49,7 +49,7 @@ describe("official usage quota", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(fetch).toHaveBeenCalledWith(expect.stringContaining(":retrieveUserQuotaSummary"), expect.objectContaining({
       body: JSON.stringify({ project: "test-project" }),
-      headers: expect.objectContaining({ "User-Agent": ANTIGRAVITY_ARGON_CLI_USER_AGENT }),
+      headers: expect.objectContaining({ "User-Agent": getArgonCliUserAgent() }),
     }));
   });
 

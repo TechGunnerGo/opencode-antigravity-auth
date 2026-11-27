@@ -1,12 +1,14 @@
 import crypto from "node:crypto";
 import {
   ANTIGRAVITY_ENDPOINT,
-  ANTIGRAVITY_CLI_USER_AGENT,
-  ANTIGRAVITY_ARGON_CLI_USER_AGENT,
   EMPTY_SCHEMA_PLACEHOLDER_NAME,
   EMPTY_SCHEMA_PLACEHOLDER_DESCRIPTION,
   SKIP_THOUGHT_SIGNATURE,
   MIN_SIGNATURE_LENGTH,
+  getAntigravityCliVersion,
+  getAntigravityVersion,
+  getArgonCliUserAgent,
+  getCliUserAgent,
   getRandomizedHeaders,
   type HeaderStyle,
 } from "../constants";
@@ -26,6 +28,7 @@ import {
   type AntigravityDebugContext,
 } from "./debug";
 import { createLogger } from "./logger";
+import { isVersionGateError, requestVersionRefresh } from "./version";
 import {
   cleanJSONSchemaForAntigravity,
   DEFAULT_THINKING_BUDGET,
@@ -2343,9 +2346,9 @@ export function prepareAntigravityRequest(
     headers.set(
       "User-Agent",
       (isGemini4ArgonModel(effectiveModel) || /^claude-(?:opus|sonnet)-5-5-(?:low|medium|high)$/i.test(effectiveModel))
-        ? ANTIGRAVITY_ARGON_CLI_USER_AGENT
+        ? getArgonCliUserAgent()
         : /^gemini-3\.8-flash-(?:low|medium|high)$/i.test(effectiveModel)
-        ? ANTIGRAVITY_CLI_USER_AGENT
+        ? getCliUserAgent()
         : fingerprintHeaders["User-Agent"] || selectedHeaders["User-Agent"],
     );
   }
@@ -2537,9 +2540,25 @@ export async function transformAntigravityResponse(
             ? errorBody.error.message
             : "Unknown error";
         const errorType = detectErrorType(rawErrorMessage);
+        const versionGate = isVersionGateError(rawErrorMessage);
+        if (versionGate) {
+          // Observability first: the gate is invisible otherwise, and the next
+          // request should already carry a newer identity.
+          headers.set("x-antigravity-version-gate", getAntigravityVersion());
+          requestVersionRefresh();
+          log.warn("version-gate-rejected", {
+            hub: getAntigravityVersion(),
+            cli: getAntigravityCliVersion(),
+            status: response.status,
+            model: effectiveModel || requestedModel || "unknown",
+          });
+        }
+        const versionGateInfo = versionGate
+          ? `\n\n[Version Gate] The backend rejected our client identity (Antigravity/${getAntigravityVersion()}, cli ${getAntigravityCliVersion()}). The plugin refreshed its identity from the official changelog — retry the request. If it keeps failing, update opencode-antigravity-auth.`
+          : "";
         const debugInfo = `\n\n[Debug Info]\nRequested Model: ${requestedModel || "Unknown"}\nEffective Model: ${effectiveModel || "Unknown"}\nProject: ${projectId || "Unknown"}\nEndpoint: ${endpoint || "Unknown"}\nStatus: ${response.status}\nRequest ID: ${headers.get("x-request-id") || "N/A"}${toolDebugMissing !== undefined ? `\nTool Debug Missing: ${toolDebugMissing}` : ""}${toolDebugSummary ? `\nTool Debug Summary: ${toolDebugSummary}` : ""}${toolDebugPayload ? `\nTool Debug Payload: ${toolDebugPayload}` : ""}`;
         const injectedDebug = debugText ? `\n\n${debugText}` : "";
-        errorBody.error.message = rawErrorMessage + debugInfo + injectedDebug;
+        errorBody.error.message = rawErrorMessage + versionGateInfo + debugInfo + injectedDebug;
 
         // Check if this is a recoverable thinking error - throw to trigger retry
         if (errorType === "thinking_block_order") {

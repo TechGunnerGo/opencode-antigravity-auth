@@ -2,7 +2,7 @@ import {
   ANTIGRAVITY_ENDPOINT_DAILY,
   getAntigravityHeaders,
   ANTIGRAVITY_PROVIDER_ID,
-  ANTIGRAVITY_ARGON_CLI_USER_AGENT,
+  getArgonCliUserAgent,
 } from "../constants";
 import { accessTokenExpired, formatRefreshParts, parseRefreshParts } from "./auth";
 import { logQuotaFetch, logQuotaStatus } from "./debug";
@@ -100,7 +100,7 @@ export async function fetchAccountQuotaSummary(accessToken: string, projectId: s
       headers: {
         Authorization: `Bearer ${accessToken}`,
         "Content-Type": "application/json",
-        "User-Agent": ANTIGRAVITY_ARGON_CLI_USER_AGENT,
+        "User-Agent": getArgonCliUserAgent(),
       },
       body: JSON.stringify({ project: projectId }),
     });

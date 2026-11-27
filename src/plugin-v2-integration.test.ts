@@ -27,6 +27,9 @@ const plugins: Array<{ dispose?: () => void }> = []
 const accountManagers: AccountManager[] = []
 let priorConfigDirectory: string | undefined
 
+/** Minimal changelog page: the resolver reads release anchors, nothing else. */
+const CHANGELOG_STUB = '<a href="#rel-hub-2.35.2">v2.35.2</a><a href="#rel-cli-1.5.16">v1.5.16</a>'
+
 function createDirectory(): string {
   const directory = mkdtempSync(join(tmpdir(), "antigravity-v2-driver-"))
   testDirectories.push(directory)
@@ -129,7 +132,7 @@ describe("Antigravity transport through @ai-sdk/google", () => {
   it("reports the failed refresh token to V2 instead of clearing the current host credential", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = requestUrl(input)
-      if (url.includes("antigravity-auto-updater")) return new Response("1.18.3")
+      if (url.includes("antigravity.google/docs/changelog")) return new Response(CHANGELOG_STUB)
       if (url.includes("oauth2.googleapis.com/token")) {
         return new Response(JSON.stringify({ error: "invalid_grant" }), { status: 400 })
       }
@@ -157,7 +160,7 @@ describe("Antigravity transport through @ai-sdk/google", () => {
   it("never wipes the host credential when no revoke hook exists and an account remains", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = requestUrl(input)
-      if (url.includes("antigravity-auto-updater")) return new Response("1.18.3")
+      if (url.includes("antigravity.google/docs/changelog")) return new Response(CHANGELOG_STUB)
       if (url.includes("oauth2.googleapis.com/token")) {
         return new Response(JSON.stringify({ error: "invalid_grant" }), { status: 400 })
       }
@@ -187,7 +190,7 @@ describe("Antigravity transport through @ai-sdk/google", () => {
     const requests: Array<{ url: string; init?: RequestInit }> = []
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = requestUrl(input)
-      if (url.includes("antigravity-auto-updater")) return new Response("1.18.3")
+      if (url.includes("antigravity.google/docs/changelog")) return new Response(CHANGELOG_STUB)
       requests.push({ url, init })
       return googleResponse()
     }))
@@ -227,7 +230,7 @@ describe("Antigravity transport through @ai-sdk/google", () => {
     const requests: Array<{ url: string; init?: RequestInit }> = []
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = requestUrl(input)
-      if (url.includes("antigravity-auto-updater")) return new Response("1.18.3")
+      if (url.includes("antigravity.google/docs/changelog")) return new Response(CHANGELOG_STUB)
       requests.push({ url, init })
       return googleResponse()
     }))
@@ -261,7 +264,7 @@ describe("Antigravity transport through @ai-sdk/google", () => {
     const requests: Array<{ url: string; init?: RequestInit }> = []
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = requestUrl(input)
-      if (url.includes("antigravity-auto-updater")) return new Response("1.18.3")
+      if (url.includes("antigravity.google/docs/changelog")) return new Response(CHANGELOG_STUB)
       requests.push({ url, init })
       if (url.includes("oauth2.googleapis.com/token")) {
         return new Response(JSON.stringify({ error: "invalid_grant" }), { status: 400 })

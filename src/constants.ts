@@ -52,34 +52,89 @@ export const ANTIGRAVITY_ENDPOINT = ANTIGRAVITY_ENDPOINT_DAILY;
  */
 export const ANTIGRAVITY_DEFAULT_PROJECT_ID = "rising-fact-p41fc";
 
-// Identity sent by the first-party Agy CLI for Gemini 3.8 entitlement checks.
+// ─── Client identity ────────────────────────────────────────────────────────
+// Antigravity publishes two independent version lines on its changelog:
+//   hub → the App/IDE line, presented as `Antigravity/<v>` and
+//         `antigravity/<v> <platform>`
+//   cli → the `agy` CLI line, presented as `antigravity/cli/<v> (aidev_client; …)`
+//
+// The backend version-gates these identities and answers a stale one with
+// "This version of Antigravity is no longer supported". The fallbacks below are
+// the newest published releases as of 2026-11-27; `plugin/version.ts` raises
+// them at startup from the official changelog. Bump both together.
+export const ANTIGRAVITY_VERSION_FALLBACK = "2.35.2";
+export const ANTIGRAVITY_CLI_VERSION_FALLBACK = "1.5.16";
+
+// Platform markers carried by the first-party `agy` CLI identity.
 const ANTIGRAVITY_CLI_OS = process.platform === "win32" ? "windows" : process.platform;
 const ANTIGRAVITY_CLI_ARCH = process.arch === "x64" ? "amd64" : process.arch;
-export const ANTIGRAVITY_CLI_USER_AGENT =
-  `antigravity/cli/1.1.24 (aidev_client; os_type=${ANTIGRAVITY_CLI_OS}; arch=${ANTIGRAVITY_CLI_ARCH}; cl=974782877; auth_method=consumer)`;
 
-// Argon backend IDs are advertised only to newer CLI versions (verified with agy 1.4.0).
-export const ANTIGRAVITY_ARGON_CLI_USER_AGENT =
-  `antigravity/cli/1.4.0 (aidev_client; os_type=${ANTIGRAVITY_CLI_OS}; arch=${ANTIGRAVITY_CLI_ARCH}; auth_method=consumer)`;
-
-export const ANTIGRAVITY_VERSION_FALLBACK = "1.18.3";
 let antigravityVersion = ANTIGRAVITY_VERSION_FALLBACK;
-let versionLocked = false;
-
-export function getAntigravityVersion(): string { return antigravityVersion; }
+let antigravityCliVersion = ANTIGRAVITY_CLI_VERSION_FALLBACK;
 
 /**
- * Set the runtime Antigravity version. Can only be called once (at startup).
- * Subsequent calls are silently ignored to prevent accidental mutation.
+ * Compare two dotted numeric versions.
+ *
+ * Missing segments count as zero, so "2.35" equals "2.35.0". Non-numeric
+ * segments are treated as zero rather than NaN, which would poison every
+ * comparison downstream.
  */
-export function setAntigravityVersion(version: string): void {
-  if (versionLocked) return;
-  antigravityVersion = version;
-  versionLocked = true;
+export function compareVersions(a: string, b: string): number {
+  const left = a.split(".");
+  const right = b.split(".");
+  const length = Math.max(left.length, right.length);
+  for (let i = 0; i < length; i++) {
+    const l = Number(left[i] ?? 0);
+    const r = Number(right[i] ?? 0);
+    const ln = Number.isFinite(l) ? l : 0;
+    const rn = Number.isFinite(r) ? r : 0;
+    if (ln !== rn) return ln - rn;
+  }
+  return 0;
 }
 
-/** @deprecated Use getAntigravityVersion() for runtime access. */
-export const ANTIGRAVITY_VERSION = ANTIGRAVITY_VERSION_FALLBACK;
+export function getAntigravityVersion(): string { return antigravityVersion; }
+export function getAntigravityCliVersion(): string { return antigravityCliVersion; }
+
+/**
+ * Raise the hub identity version.
+ *
+ * Monotonic by design: a lower version is ignored, so a partial, stale or
+ * hostile scrape can never downgrade a running process below its bundled floor.
+ *
+ * @returns true when the version changed.
+ */
+export function setAntigravityVersion(version: string): boolean {
+  if (compareVersions(version, antigravityVersion) <= 0) return false;
+  antigravityVersion = version;
+  return true;
+}
+
+/** Raise the CLI identity version. Monotonic; see {@link setAntigravityVersion}. */
+export function setAntigravityCliVersion(version: string): boolean {
+  if (compareVersions(version, antigravityCliVersion) <= 0) return false;
+  antigravityCliVersion = version;
+  return true;
+}
+
+/**
+ * Identity for Gemini 3.8 and Claude routes.
+ *
+ * A function rather than a constant: the CLI version is raised at startup, so a
+ * module-level string would freeze the pre-resolution value forever.
+ */
+export function getCliUserAgent(): string {
+  return `antigravity/cli/${antigravityCliVersion} (aidev_client; os_type=${ANTIGRAVITY_CLI_OS}; arch=${ANTIGRAVITY_CLI_ARCH}; cl=974782877; auth_method=consumer)`;
+}
+
+/**
+ * Identity for Argon routes, which the backend gates behind a newer CLI.
+ *
+ * A function for the same reason as {@link getCliUserAgent}.
+ */
+export function getArgonCliUserAgent(): string {
+  return `antigravity/cli/${antigravityCliVersion} (aidev_client; os_type=${ANTIGRAVITY_CLI_OS}; arch=${ANTIGRAVITY_CLI_ARCH}; auth_method=consumer)`;
+}
 
 export function getAntigravityHeaders(): HeaderSet & { "Client-Metadata": string } {
   return {
@@ -88,13 +143,6 @@ export function getAntigravityHeaders(): HeaderSet & { "Client-Metadata": string
     "Client-Metadata": `{"ideType":"ANTIGRAVITY","platform":"${process.platform === "win32" ? "WINDOWS" : "MACOS"}","pluginType":"GEMINI"}`,
   };
 }
-
-/** @deprecated Use getAntigravityHeaders() for runtime access. */
-export const ANTIGRAVITY_HEADERS = {
-  "User-Agent": `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Antigravity/${ANTIGRAVITY_VERSION} Chrome/138.0.7204.235 Electron/37.3.1 Safari/537.36`,
-  "X-Goog-Api-Client": "google-cloud-sdk vscode_cloudshelleditor/0.1",
-  "Client-Metadata": `{"ideType":"ANTIGRAVITY","platform":"${process.platform === "win32" ? "WINDOWS" : "MACOS"}","pluginType":"GEMINI"}`,
-} as const;
 
 const ANTIGRAVITY_PLATFORMS = ["windows/amd64", "darwin/arm64", "darwin/amd64"] as const;
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { resolveModelWithTier } from "./transform/model-resolver";
 import { prepareAntigravityRequest } from "./request";
 import { OPENCODE_MODEL_DEFINITIONS } from "./config/models";
-import { ANTIGRAVITY_ARGON_CLI_USER_AGENT } from "../constants";
+import { getArgonCliUserAgent } from "../constants";
 
 const thirdPartyIds = [
   ...["opus", "sonnet"].flatMap((family) => ["low", "medium", "high"].map((tier) => `claude-${family}-5-5-${tier}`)),
@@ -42,7 +42,7 @@ describe("new advertised model backend IDs", () => {
       );
       expect(result.effectiveModel).toBe(id);
       expect(JSON.parse(result.init.body as string).model).toBe(id);
-      if (id.startsWith("claude")) expect(new Headers(result.init.headers).get("User-Agent")).toBe(ANTIGRAVITY_ARGON_CLI_USER_AGENT);
+      if (id.startsWith("claude")) expect(new Headers(result.init.headers).get("User-Agent")).toBe(getArgonCliUserAgent());
     });
   });
 

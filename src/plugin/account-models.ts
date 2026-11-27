@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import { dirname, join } from "node:path";
 import lockfile from "proper-lockfile";
-import { ANTIGRAVITY_ARGON_CLI_USER_AGENT, ANTIGRAVITY_ENDPOINT_DAILY } from "../constants";
+import { getArgonCliUserAgent, ANTIGRAVITY_ENDPOINT_DAILY } from "../constants";
 import { formatRefreshParts } from "./auth";
 import { ensureProjectContext } from "./project";
 import { getStoragePath, loadAccounts } from "./storage";
@@ -118,7 +118,7 @@ async function refreshAccount(account: AccountMetadataV3, client: PluginClient, 
         method: "POST",
         headers: {
           Authorization: `Bearer ${project.auth.access ?? auth.access}`,
-          "Content-Type": "application/json", "User-Agent": ANTIGRAVITY_ARGON_CLI_USER_AGENT,
+          "Content-Type": "application/json", "User-Agent": getArgonCliUserAgent(),
         },
         body: JSON.stringify({ project: project.effectiveProjectId }),
         signal: AbortSignal.timeout(10000),

@@ -173,7 +173,7 @@ npm run link-bin
 | `antigravity-claude-sonnet-5-5` | low, medium, high | Claude Sonnet 5.5; medium default; 1M context, 128k output; account-dependent |
 | `antigravity-gpt-oss-120b-medium` | — | GPT-OSS 120B; 131,072 context, 32,768 output; server announces removal on November 18, 2026 |
 
-Argon OAuth requests use the tier-specific Antigravity backend IDs (`gemini-4-argon-low`, `-medium`, `-high`) and CLI 1.4.0 identity. The public Gemini API uses the bare `gemini-4-argon` ID instead.
+Argon OAuth requests use the tier-specific Antigravity backend IDs (`gemini-4-argon-low`, `-medium`, `-high`) and the current Antigravity CLI identity. The public Gemini API uses the bare `gemini-4-argon` ID instead.
 
 `opencode-agy quota` displays the official usage-summary groups and every quota window returned for each account, including shared Gemini limits and separate Argon limits when applicable. Windows, balances, and reset times come from the server rather than hardcoded plan rules. If the summary API is unavailable, it falls back to legacy per-model quota inspection.
 

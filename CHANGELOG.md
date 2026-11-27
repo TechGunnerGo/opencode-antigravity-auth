@@ -14,6 +14,10 @@
 - **Quota and limit state is now in-memory only** - Rate-limit reset times, account cooldowns, and the soft-quota cache are no longer written to `antigravity-accounts.json`. The file keeps account identity and user-managed settings only. Legacy fields left by earlier versions are ignored on read and stripped on the next write. Each process now tracks its own limits, so they reset on restart instead of being inherited from disk.
 - **Removed cross-process rate-limit merge machinery** - Per-key set timestamps, clear tombstones, generation markers, and the mutation-order merge that reconciled them across processes are gone, since there is no longer any persisted rate-limit state to reconcile. The administrative-ownership merge (identity, `enabled`, `projectId`) is unchanged.
 
+### Fixed
+
+- **"This version of Antigravity is no longer supported"** - The identity resolver took the first source that answered, and the auto-updater answers with a pinned build from May 2026 (`rel-hub-2.0.6`). The plugin therefore advertised `Antigravity/2.0.6` and `antigravity/cli/1.4.0` indefinitely, and the backend rejected them. Identity versions are now resolved as the **maximum** published release from the official changelog, tracked independently for the hub (`2.35.2`) and CLI (`1.5.16`) lines, raised monotonically so a failed or regressive scrape can never downgrade a running process, and re-resolved in the background when a request is rejected. The dead auto-updater source and the redirecting `/changelog` stub were removed; the page is now read by release anchor (`#rel-hub-*`, `#rel-cli-*`) instead of "first semver in the document", which returned an Astro build number.
+
 ## [2.0.0] - 2026-11-04
 
 ### Added
