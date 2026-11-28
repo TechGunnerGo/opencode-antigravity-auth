@@ -67,8 +67,17 @@ export function parseRateLimitReason(
   if (message) {
     const lower = message.toLowerCase();
     
-    // Capacity / Overloaded (Transient) - Check FIRST before "exhausted"
-    if (lower.includes("capacity") || lower.includes("overloaded") || lower.includes("resource exhausted")) {
+    // Capacity / Overloaded (Transient) - Check FIRST before "exhausted".
+    // Google's generic 429 wording is "Resource has been exhausted (e.g. check
+    // quota)". It names no bucket, and on a Free/Starter plan it is far more often
+    // momentary per-model capacity than a spent weekly allowance. Matching the
+    // interpolated "has been" (and the gRPC "RESOURCE_EXHAUSTED" spelling) keeps
+    // this on the retry-same-account path instead of locking the family for hours.
+    if (
+      lower.includes("capacity") ||
+      lower.includes("overloaded") ||
+      /resource[\s_]+(?:has[\s_]+been[\s_]+)?exhausted/.test(lower)
+    ) {
       return "MODEL_CAPACITY_EXHAUSTED";
     }
 

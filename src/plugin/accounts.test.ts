@@ -1130,6 +1130,29 @@ describe("AccountManager", () => {
         expect(parseRateLimitReason(undefined, "Quota exhausted for today")).toBe("QUOTA_EXHAUSTED");
       });
 
+      // Regression: Google's generic 429 carries only the interpolated message
+      // "Resource has been exhausted (e.g. check quota)." with no structured
+      // ErrorInfo.reason. The old predicate looked for the literal substring
+      // "resource exhausted", which never matches the "has been" form, so the
+      // text fell through to the bare "exhausted" check and was misclassified as
+      // QUOTA_EXHAUSTED — locking the only account for up to 2h on a transient
+      // blip. It must classify as MODEL_CAPACITY_EXHAUSTED (retry same account).
+      it("classifies Google's generic RESOURCE_EXHAUSTED message as capacity", () => {
+        expect(
+          parseRateLimitReason(undefined, "Resource has been exhausted (e.g. check quota).", 429),
+        ).toBe("MODEL_CAPACITY_EXHAUSTED");
+        expect(parseRateLimitReason(undefined, "Resource exhausted")).toBe("MODEL_CAPACITY_EXHAUSTED");
+        expect(parseRateLimitReason(undefined, "RESOURCE_EXHAUSTED")).toBe("MODEL_CAPACITY_EXHAUSTED");
+        expect(parseRateLimitReason(undefined, "resource_exhausted")).toBe("MODEL_CAPACITY_EXHAUSTED");
+      });
+
+      it("keeps genuine quota wording classified as QUOTA_EXHAUSTED", () => {
+        // The resource-exhausted regex must not swallow messages that name quota
+        // without the "resource" prefix — those are real spent-allowance signals.
+        expect(parseRateLimitReason(undefined, "Quota has been exhausted")).toBe("QUOTA_EXHAUSTED");
+        expect(parseRateLimitReason(undefined, "You have exhausted your quota for today")).toBe("QUOTA_EXHAUSTED");
+      });
+
       it("returns UNKNOWN when no pattern matches", () => {
         expect(parseRateLimitReason(undefined, "Some other error")).toBe("UNKNOWN");
         expect(parseRateLimitReason(undefined, undefined)).toBe("UNKNOWN");
