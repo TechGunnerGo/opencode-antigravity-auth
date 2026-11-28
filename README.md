@@ -166,14 +166,15 @@ npm run link-bin
 | Model | Variants | Notes |
 |-------|----------|-------|
 | `antigravity-gemini-3.8-flash` | low, medium, high | Gemini 3.8 Flash with thinking (medium default) |
-| `antigravity-gemini-4-argon` | low, medium, high | Gemini 4 Argon with thinking (medium default; account-dependent availability) |
+| `antigravity-gemini-4-argon` | low, medium, high | Gemini 4 Argon with thinking (medium default; Ultra and Enterprise only; leaving soon — removal announced for November 30, 2026) |
+| `antigravity-gemini-4-hydrogen` | low, medium, high, xhigh | Gemini 4 Hydrogen with thinking (medium default; available on every plan; `xhigh` is the Extra High level) |
 | `antigravity-claude-sonnet-4-6` | — | Claude Sonnet 4.6; account-dependent; removal announced for November 18, 2026 |
 | `antigravity-claude-opus-4-6-thinking` | low, max | Claude Opus 4.6 with extended thinking; account-dependent; removal announced for November 18, 2026 |
 | `antigravity-claude-opus-5-5` | low, medium, high | Claude Opus 5.5; medium default; 1M context, 128k output; account-dependent |
 | `antigravity-claude-sonnet-5-5` | low, medium, high | Claude Sonnet 5.5; medium default; 1M context, 128k output; account-dependent |
 | `antigravity-gpt-oss-120b-medium` | — | GPT-OSS 120B; 131,072 context, 32,768 output; server announces removal on November 18, 2026 |
 
-Argon OAuth requests use the tier-specific Antigravity backend IDs (`gemini-4-argon-low`, `-medium`, `-high`) and the current Antigravity CLI identity. The public Gemini API uses the bare `gemini-4-argon` ID instead.
+Gemini 4 OAuth requests use the tier-specific Antigravity backend IDs (`gemini-4-<family>-<level>`, e.g. `gemini-4-hydrogen-xhigh`) and the current Antigravity CLI identity; a bare Gemini 4 ID is rejected with `404 Requested entity was not found`. The public Gemini API uses the bare family ID instead. Neon and Hydrogen accept the fourth `xhigh` (Extra High) level; Carbon and Argon stop at `high`.
 
 `opencode-agy quota` displays the official usage-summary groups and every quota window returned for each account, including shared Gemini limits and separate Argon limits when applicable. Windows, balances, and reset times come from the server rather than hardcoded plan rules. If the summary API is unavailable, it falls back to legacy per-model quota inspection.
 
@@ -220,6 +221,18 @@ Add this to your `~/.config/opencode/opencode.json`:
             "low": { "thinkingLevel": "low" },
             "medium": { "thinkingLevel": "medium" },
             "high": { "thinkingLevel": "high" }
+          }
+        },
+        "antigravity-gemini-4-hydrogen": {
+          "name": "Gemini 4 Hydrogen (Antigravity)",
+          "temperature": false,
+          "limit": { "context": 1048576, "output": 65536 },
+          "modalities": { "input": ["text", "image", "pdf"], "output": ["text"] },
+          "variants": {
+            "low": { "thinkingLevel": "low" },
+            "medium": { "thinkingLevel": "medium" },
+            "high": { "thinkingLevel": "high" },
+            "xhigh": { "thinkingLevel": "xhigh" }
           }
         },
         "antigravity-gemini-3.8-flash": {

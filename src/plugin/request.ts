@@ -62,8 +62,15 @@ import {
   needsThinkingRecovery,
 } from "./thinking-recovery";
 import { sanitizeCrossModelPayloadInPlace } from "./transform/cross-model-sanitizer";
-import { isGemini4ArgonModel } from "./transform/gemini";
-import { isClaude55Model, resolveClaude55BackendModel, resolveAntigravityGemini4ArgonBackendModel } from "./transform/model-resolver";
+import {
+  GEMINI4_DEFAULT_LEVEL,
+  gemini4FamilyLabel,
+  gemini4LevelsLabel,
+  getGemini4Family,
+  isGemini4Level,
+  isGemini4Model,
+} from "./transform/gemini";
+import { isClaude55Model, resolveClaude55BackendModel, resolveAntigravityGemini4BackendModel } from "./transform/model-resolver";
 import {
   isGemini3Model,
   isImageGenerationModel,
@@ -143,9 +150,9 @@ function buildSignatureSessionKey(
 function shouldCacheThinkingSignatures(model?: string): boolean {
   if (typeof model !== "string") return false;
   const lower = model.toLowerCase();
-  // Claude, Gemini 3 and Argon require thought signature caching
+  // Claude, Gemini 3 and the Gemini 4 families require thought signature caching
   // for multi-turn conversations with function calling
-  return lower.includes("claude") || isGemini3Model(model) || isGemini4ArgonModel(model);
+  return lower.includes("claude") || isGemini3Model(model) || isGemini4Model(model);
 }
 
 /**
@@ -157,14 +164,14 @@ function shouldCacheThinkingSignatures(model?: string): boolean {
  * reasoning continuity across quota-driven account/project switches: otherwise
  * the key changes on a switch, the cache misses, the validation-bypass sentinel
  * is sent instead of the real signature, and the model loses its chain-of-thought
- * and re-plans the same step forever. Argon uses the same Gemini cache
- * partitioning; Claude keeps project partitioning.
+ * and re-plans the same step forever. The Gemini 4 families use the same Gemini
+ * cache partitioning; Claude keeps project partitioning.
  */
 function signatureCacheProjectKey(
   model: string | undefined,
   projectKey: string | undefined,
 ): string | undefined {
-  if (typeof model === "string" && (isGemini3Model(model) || isGemini4ArgonModel(model))) {
+  if (typeof model === "string" && (isGemini3Model(model) || isGemini4Model(model))) {
     return undefined;
   }
   return projectKey;
@@ -1021,8 +1028,9 @@ function ensureDefaultGeminiThinkingLevel(
   effectiveModel: string,
   thinkingLevel?: string,
 ): void {
+  const family = getGemini4Family(effectiveModel);
   if (
-    (!isGemini3Model(effectiveModel) && !isGemini4ArgonModel(effectiveModel)) ||
+    (!isGemini3Model(effectiveModel) && !family) ||
     isImageGenerationModel(effectiveModel)
   ) {
     return;
@@ -1041,18 +1049,15 @@ function ensureDefaultGeminiThinkingLevel(
 
   if (typeof thinkingConfig.thinkingLevel !== "string") {
     thinkingConfig.thinkingLevel = thinkingLevel ?? (
-      isGemini4ArgonModel(effectiveModel) ? "medium" : getDefaultGemini3ThinkingLevel(effectiveModel)
+      family ? GEMINI4_DEFAULT_LEVEL : getDefaultGemini3ThinkingLevel(effectiveModel)
     );
   }
-  if (
-    isGemini4ArgonModel(effectiveModel) &&
-    !["low", "medium", "high"].includes(String(thinkingConfig.thinkingLevel))
-  ) {
+  if (family && !isGemini4Level(family, String(thinkingConfig.thinkingLevel))) {
     throw new Error(
-      `Gemini 4 Argon does not support thinking level "${thinkingConfig.thinkingLevel}"; use low, medium, or high.`,
+      `Gemini 4 ${gemini4FamilyLabel(family)} does not support thinking level "${thinkingConfig.thinkingLevel}"; use ${gemini4LevelsLabel(family)}.`,
     );
   }
-  if (isGemini4ArgonModel(effectiveModel)) {
+  if (family) {
     delete thinkingConfig.thinkingBudget;
     delete thinkingConfig.thinking_budget;
   }
@@ -1333,7 +1338,7 @@ export function prepareAntigravityRequest(
           }
         }
 
-        if (isGemini3Model(effectiveModel) || isGemini4ArgonModel(effectiveModel) || isClaude55Model(effectiveModel)) {
+        if (isGemini3Model(effectiveModel) || isGemini4Model(effectiveModel) || isClaude55Model(effectiveModel)) {
           for (const req of requestObjects) {
             const variantConfig = extractVariantThinkingConfig(
               (req as any).providerOptions as
@@ -1367,10 +1372,10 @@ export function prepareAntigravityRequest(
             effectiveModel = claude55Backend;
             wrappedBody.model = claude55Backend;
           }
-          const argonBackendModel = resolveAntigravityGemini4ArgonBackendModel(effectiveModel, tierThinkingLevel);
-          if (argonBackendModel) {
-            effectiveModel = argonBackendModel;
-            wrappedBody.model = argonBackendModel;
+          const gemini4BackendModel = resolveAntigravityGemini4BackendModel(effectiveModel, tierThinkingLevel);
+          if (gemini4BackendModel) {
+            effectiveModel = gemini4BackendModel;
+            wrappedBody.model = gemini4BackendModel;
           }
           const gemini38FlashBackendModel =
             resolveAntigravityGemini38FlashBackendModel(
@@ -1404,7 +1409,7 @@ export function prepareAntigravityRequest(
         // Strip tier suffix from model for cache key to prevent cache misses on tier change
         // e.g., "claude-opus-4-6-thinking-high" -> "claude-opus-4-6-thinking"
         const modelForCacheKey = effectiveModel.replace(
-          /-(minimal|low|medium|high)$/i,
+          /-(minimal|low|medium|high|xhigh)$/i,
           "",
         );
         signatureSessionKey = buildSignatureSessionKey(
@@ -1438,7 +1443,7 @@ export function prepareAntigravityRequest(
             delete (req.generationConfig as Record<string, unknown>).thinkingConfig;
           }
 
-          if (isGemini4ArgonModel(effectiveModel)) {
+          if (isGemini4Model(effectiveModel)) {
             sanitizeRequestPayloadForAntigravity(req, {
               sessionKey: signatureSessionKey,
               getSignature: getCachedSignature,
@@ -1503,14 +1508,14 @@ export function prepareAntigravityRequest(
           requestPayload.providerOptions as Record<string, unknown> | undefined,
           rawGenerationConfig,
         );
-        const usesThinkingLevel = isGemini3Model(effectiveModel) || isGemini4ArgonModel(effectiveModel) || isClaude55Model(effectiveModel);
+        const usesThinkingLevel = isGemini3Model(effectiveModel) || isGemini4Model(effectiveModel) || isClaude55Model(effectiveModel);
 
         log.debug(
           `[ThinkingResolution] rawModel=${rawModel} resolvedModel=${effectiveModel} resolvedTier=${tierThinkingLevel ?? "none"} variantLevel=${variantConfig?.thinkingLevel ?? "none"} variantBudget=${variantConfig?.thinkingBudget ?? "none"} providerOptions.google=${JSON.stringify((requestPayload.providerOptions as any)?.google ?? null)} generationConfig.thinkingConfig=${JSON.stringify((rawGenerationConfig as any)?.thinkingConfig ?? null)}`,
         );
 
         if (variantConfig?.thinkingLevel && usesThinkingLevel) {
-          // Gemini 3 / Argon native format - use thinkingLevel directly
+          // Gemini 3 / Gemini 4 native format - use thinkingLevel directly
           tierThinkingLevel = variantConfig.thinkingLevel;
           tierThinkingBudget = undefined;
         } else if (variantConfig?.thinkingBudget) {
@@ -1534,7 +1539,7 @@ export function prepareAntigravityRequest(
         }
 
         if (headerStyle === "antigravity") {
-          effectiveModel = resolveAntigravityGemini4ArgonBackendModel(effectiveModel, tierThinkingLevel) ?? effectiveModel;
+          effectiveModel = resolveAntigravityGemini4BackendModel(effectiveModel, tierThinkingLevel) ?? effectiveModel;
           effectiveModel = resolveClaude55BackendModel(effectiveModel, tierThinkingLevel) ?? effectiveModel;
           const gemini38FlashBackendModel =
             resolveAntigravityGemini38FlashBackendModel(
@@ -2038,9 +2043,12 @@ export function prepareAntigravityRequest(
         }
 
         const conversationKey = resolveConversationKey(requestPayload);
+        // Partition the signature cache by family, not by tier, so switching
+        // variants reuses the same cached thought signatures.
+        const signatureModel = getGemini4Family(effectiveModel);
         signatureSessionKey = buildSignatureSessionKey(
           PLUGIN_SESSION_ID,
-          isGemini4ArgonModel(effectiveModel) ? "gemini-4-argon" : effectiveModel,
+          signatureModel ? `gemini-4-${signatureModel}` : effectiveModel,
           conversationKey,
           signatureCacheProjectKey(
             effectiveModel,
@@ -2217,7 +2225,7 @@ export function prepareAntigravityRequest(
         if (isClaude55Model(effectiveModel) && requestPayload.generationConfig && typeof requestPayload.generationConfig === "object") {
           delete (requestPayload.generationConfig as Record<string, unknown>).thinkingConfig;
         }
-        if (isGemini4ArgonModel(effectiveModel)) {
+        if (isGemini4Model(effectiveModel)) {
           ensureDefaultGeminiThinkingLevel(requestPayload, effectiveModel, tierThinkingLevel);
         }
         // Gemini 3 caches thought signatures on the response side but, unlike
@@ -2345,7 +2353,7 @@ export function prepareAntigravityRequest(
 
     headers.set(
       "User-Agent",
-      (isGemini4ArgonModel(effectiveModel) || /^claude-(?:opus|sonnet)-5-5-(?:low|medium|high)$/i.test(effectiveModel))
+      (isGemini4Model(effectiveModel) || /^claude-(?:opus|sonnet)-5-5-(?:low|medium|high)$/i.test(effectiveModel))
         ? getArgonCliUserAgent()
         : /^gemini-3\.8-flash-(?:low|medium|high)$/i.test(effectiveModel)
         ? getCliUserAgent()
@@ -2503,7 +2511,7 @@ export async function transformAntigravityResponse(
         debugText,
         cacheSignatures,
         displayedThinkingHashes:
-          effectiveModel && (isGemini3Model(effectiveModel) || isGemini4ArgonModel(effectiveModel))
+          effectiveModel && (isGemini3Model(effectiveModel) || isGemini4Model(effectiveModel))
             ? getDisplayedThinkingHashes(sessionId)
             : undefined,
         // injectSyntheticThinking removed - keep_thinking now unified with debug via debugText

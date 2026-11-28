@@ -6,17 +6,22 @@ import {
 } from "./model-resolver";
 
 describe("resolveModelWithTier", () => {
-  describe("Gemini 4 Argon", () => {
+  describe("Gemini 4 families", () => {
     it.each([
-      ["gemini-4-argon", "medium"],
-      ["antigravity-gemini-4-argon", "medium"],
-      ["antigravity-gemini-4-argon-low", "low"],
-      ["antigravity-gemini-4-argon-medium", "medium"],
-      ["antigravity-gemini-4-argon-high", "high"],
-      ["ANTIGRAVITY-GEMINI-4-ARGON-HIGH", "high"],
-    ])("resolves %s using the tier-specific backend id and %s thinking", (model, level) => {
+      ["gemini-4-argon", "argon", "medium"],
+      ["antigravity-gemini-4-argon", "argon", "medium"],
+      ["antigravity-gemini-4-argon-low", "argon", "low"],
+      ["antigravity-gemini-4-argon-medium", "argon", "medium"],
+      ["antigravity-gemini-4-argon-high", "argon", "high"],
+      ["ANTIGRAVITY-GEMINI-4-ARGON-HIGH", "argon", "high"],
+      ["gemini-4-hydrogen", "hydrogen", "medium"],
+      ["antigravity-gemini-4-hydrogen", "hydrogen", "medium"],
+      ["antigravity-gemini-4-hydrogen-xhigh", "hydrogen", "xhigh"],
+      ["gemini-4-neon-xhigh", "neon", "xhigh"],
+      ["gemini-4-carbon-high", "carbon", "high"],
+    ])("resolves %s to the %s tier-specific backend id at %s thinking", (model, family, level) => {
       expect(resolveModelWithTier(model)).toMatchObject({
-        actualModel: `gemini-4-argon-${level}`,
+        actualModel: `gemini-4-${family}-${level}`,
         thinkingLevel: level,
         isThinkingModel: true,
         quotaPreference: "antigravity",
@@ -32,10 +37,23 @@ describe("resolveModelWithTier", () => {
       });
     });
 
+    it("drops the Extra High suffix on the public Gemini API route", () => {
+      expect(resolveModelForHeaderStyle("antigravity-gemini-4-hydrogen-xhigh", "agy-sdk")).toMatchObject({
+        actualModel: "gemini-4-hydrogen",
+        thinkingLevel: "xhigh",
+        quotaPreference: "agy-sdk",
+      });
+    });
+
     it("converts legacy budget variants to levels", () => {
       expect(resolveModelWithVariant("antigravity-gemini-4-argon", { thinkingBudget: 32768 })).toMatchObject({
         actualModel: "gemini-4-argon-high",
         thinkingLevel: "high",
+        thinkingBudget: undefined,
+      });
+      expect(resolveModelWithVariant("antigravity-gemini-4-hydrogen", { thinkingBudget: 8192 })).toMatchObject({
+        actualModel: "gemini-4-hydrogen-low",
+        thinkingLevel: "low",
         thinkingBudget: undefined,
       });
     });
@@ -43,6 +61,18 @@ describe("resolveModelWithTier", () => {
     it("rejects the unsupported minimal tier", () => {
       expect(() => resolveModelWithTier("antigravity-gemini-4-argon-minimal")).toThrow(
         'Gemini 4 Argon does not support thinking level "minimal"',
+      );
+      expect(() => resolveModelWithTier("gemini-4-hydrogen-minimal")).toThrow(
+        'Gemini 4 Hydrogen does not support thinking level "minimal"',
+      );
+    });
+
+    it("rejects Extra High on the families that stop at high", () => {
+      expect(() => resolveModelWithTier("antigravity-gemini-4-carbon-xhigh")).toThrow(
+        'Gemini 4 Carbon does not support thinking level "xhigh"; use low, medium, or high.',
+      );
+      expect(() => resolveModelWithTier("gemini-4-argon-xhigh")).toThrow(
+        'Gemini 4 Argon does not support thinking level "xhigh"',
       );
     });
 

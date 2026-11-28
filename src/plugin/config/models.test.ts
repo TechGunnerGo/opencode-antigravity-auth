@@ -25,8 +25,9 @@ describe("OPENCODE_MODEL_DEFINITIONS", () => {
     expect(JSON.parse(json).provider.google.models).toEqual(OPENCODE_ACTIVE_MODEL_DEFINITIONS);
   });
   it("configures the full supported catalog independently of account entitlements, excluding retired routes", () => {
-    expect(Object.keys(OPENCODE_ACTIVE_MODEL_DEFINITIONS)).toHaveLength(7);
+    expect(Object.keys(OPENCODE_ACTIVE_MODEL_DEFINITIONS)).toHaveLength(8);
     expect(OPENCODE_ACTIVE_MODEL_DEFINITIONS["antigravity-gemini-4-argon"]).toBeDefined();
+    expect(OPENCODE_ACTIVE_MODEL_DEFINITIONS["antigravity-gemini-4-hydrogen"]).toBeDefined();
     expect(OPENCODE_ACTIVE_MODEL_DEFINITIONS["antigravity-claude-opus-5-5"]?.variants).toEqual({
       low: { thinkingLevel: "low" }, medium: { thinkingLevel: "medium" }, high: { thinkingLevel: "high" },
     });
@@ -54,6 +55,7 @@ describe("OPENCODE_MODEL_DEFINITIONS", () => {
       "antigravity-gemini-3.7-flash",
       "antigravity-gemini-3.8-flash",
       "antigravity-gemini-4-argon",
+      "antigravity-gemini-4-hydrogen",
       "antigravity-gpt-oss-120b-medium",
     ]);
   });
@@ -116,6 +118,21 @@ describe("OPENCODE_MODEL_DEFINITIONS", () => {
       },
     });
     expect(getModel("antigravity-gemini-4-argon").variants).not.toHaveProperty("minimal");
+  });
+
+  it("defines Hydrogen with its four thinking levels, Extra High included", () => {
+    expect(getModel("antigravity-gemini-4-hydrogen")).toMatchObject({
+      name: "Gemini 4 Hydrogen (Antigravity)",
+      temperature: false,
+      limit: { context: 1048576, output: 65536 },
+      variants: {
+        low: { thinkingLevel: "low" },
+        medium: { thinkingLevel: "medium" },
+        high: { thinkingLevel: "high" },
+        xhigh: { thinkingLevel: "xhigh" },
+      },
+    });
+    expect(getModel("antigravity-gemini-4-hydrogen").variants).not.toHaveProperty("minimal");
   });
 
   it("defines thinking budget variants for Claude thinking models", () => {

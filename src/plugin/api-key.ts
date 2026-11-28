@@ -186,7 +186,7 @@ function canRouteAsPublicGeminiApiModel(model: string): boolean {
   const m = model.toLowerCase();
   if (m.includes("claude")) return false;
   const isAntigravityPrefixed = m.startsWith("antigravity-");
-  const stripped = m.replace(/^antigravity-/, "").replace(/-(minimal|low|medium|high)$/, "");
+  const stripped = m.replace(/^antigravity-/, "").replace(/-(minimal|low|medium|high|xhigh)$/, "");
 
   // Explicit translation (e.g. gemini-3.1-pro → gemini-3.1-pro-preview) → routable.
   if (mapAntigravityModelToPublicApi(stripped)) return true;

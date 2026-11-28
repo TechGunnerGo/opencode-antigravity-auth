@@ -2,7 +2,11 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
   isGeminiModel,
   isGemini3Model,
-  isGemini4ArgonModel,
+  isGemini4Model,
+  isGemini4Level,
+  getGemini4Family,
+  gemini4LevelsLabel,
+  parseGemini4Model,
   isGemini25Model,
   isImageGenerationModel,
   buildGemini3ThinkingConfig,
@@ -73,6 +77,10 @@ describe("transform/gemini", () => {
       "gemini-3.5-flash-lite",
       "gemini-4-argon",
       "antigravity-gemini-4-argon-high",
+      "gemini-4-hydrogen",
+      "antigravity-gemini-4-hydrogen-xhigh",
+      "gemini-4-neon-xhigh",
+      "gemini-4-carbon-low",
     ])("removes deprecated sampling fields for %s", (model) => {
       const payload: RequestPayload = {
         generationConfig: {
@@ -113,13 +121,40 @@ describe("transform/gemini", () => {
     });
   });
 
-  describe("isGemini4ArgonModel", () => {
-    it.each(["gemini-4-argon", "antigravity-gemini-4-argon-high", "GEMINI-4-ARGON"])("recognizes %s", (model) => {
-      expect(isGemini4ArgonModel(model)).toBe(true);
+  describe("Gemini 4 families", () => {
+    it.each([
+      ["gemini-4-argon", "argon", undefined],
+      ["antigravity-gemini-4-argon-high", "argon", "high"],
+      ["GEMINI-4-ARGON", "argon", undefined],
+      ["gemini-4-hydrogen", "hydrogen", undefined],
+      ["antigravity-gemini-4-hydrogen-xhigh", "hydrogen", "xhigh"],
+      ["gemini-4-neon-xhigh", "neon", "xhigh"],
+      ["gemini-4-carbon-medium", "carbon", "medium"],
+    ])("parses %s as the %s family at level %s", (model, family, level) => {
+      expect(parseGemini4Model(model)).toEqual(level ? { family, level } : { family });
+      expect(getGemini4Family(model)).toBe(family);
+      expect(isGemini4Model(model)).toBe(true);
     });
 
-    it.each(["gemini-4-other", "gemini-4-argon-image", "claude-gemini-4-argon"])("does not match %s", (model) => {
-      expect(isGemini4ArgonModel(model)).toBe(false);
+    it.each(["gemini-4-other", "gemini-4-argon-image", "claude-gemini-4-argon", "gemini-4", "gemini-4-argon-turbo"])(
+      "does not match %s",
+      (model) => {
+        expect(isGemini4Model(model)).toBe(false);
+        expect(parseGemini4Model(model)).toBeUndefined();
+      },
+    );
+
+    it("grants the Extra High level to Neon and Hydrogen only", () => {
+      expect(isGemini4Level("neon", "xhigh")).toBe(true);
+      expect(isGemini4Level("hydrogen", "xhigh")).toBe(true);
+      expect(isGemini4Level("carbon", "xhigh")).toBe(false);
+      expect(isGemini4Level("argon", "xhigh")).toBe(false);
+      expect(isGemini4Level("argon", "minimal")).toBe(false);
+    });
+
+    it("renders each family's allowed levels for error messages", () => {
+      expect(gemini4LevelsLabel("argon")).toBe("low, medium, or high");
+      expect(gemini4LevelsLabel("hydrogen")).toBe("low, medium, high, or xhigh");
     });
   });
 

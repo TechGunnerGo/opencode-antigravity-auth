@@ -6,7 +6,16 @@
  */
 
 import type { ResolvedModel, ThinkingTier, GoogleSearchConfig } from "./types";
-import { isGemini4ArgonModel } from "./gemini";
+import {
+  GEMINI4_DEFAULT_LEVEL,
+  gemini4BackendId,
+  gemini4FamilyLabel,
+  gemini4LevelsLabel,
+  getGemini4Family,
+  isGemini4Level,
+  parseGemini4Model,
+} from "./gemini";
+import type { Gemini4Level, Gemini4Model } from "./gemini";
 
 /**
  * Thinking tier budgets by model family.
@@ -125,16 +134,23 @@ function supportsThinkingTiers(model: string): boolean {
 }
 
 /**
+ * Tiers addressable by the numeric thinking-budget table. `xhigh` is a Gemini 4
+ * level only, and Gemini 4 never uses numeric budgets, so it is excluded here by
+ * construction instead of being special-cased at the lookup site.
+ */
+type BudgetTier = "low" | "medium" | "high";
+
+/**
  * Extracts thinking tier from model name suffix.
  * Only extracts tier for models that support thinking tiers.
  */
-function extractThinkingTierFromModel(model: string): ThinkingTier | undefined {
+function extractThinkingTierFromModel(model: string): BudgetTier | undefined {
   // Only extract tier for models that support thinking tiers
   if (!supportsThinkingTiers(model)) {
     return undefined;
   }
   const tierMatch = model.match(TIER_REGEX);
-  return tierMatch?.[1] as ThinkingTier | undefined;
+  return tierMatch?.[1] as BudgetTier | undefined;
 }
 
 /**
@@ -255,20 +271,30 @@ export function resolveAntigravityGemini38FlashBackendModel(
   return GEMINI_38_FLASH_MODELS[level];
 }
 
-/** The OAuth backend advertises separate Argon IDs; the public API uses the bare ID. */
-export function resolveAntigravityGemini4ArgonBackendModel(
+/**
+ * The OAuth backend advertises tier-suffixed Gemini 4 ids; the public API uses
+ * the bare family id. `xhigh` is valid on Neon and Hydrogen only.
+ */
+export function resolveAntigravityGemini4BackendModel(
   model: string,
   thinkingLevel?: string,
 ): string | undefined {
-  if (!isGemini4ArgonModel(model)) return undefined;
-  const tier = model.toLowerCase().match(TIER_REGEX)?.[1];
-  const level = thinkingLevel ?? tier ?? "medium";
-  if (level !== "low" && level !== "medium" && level !== "high") {
+  const parsed = parseGemini4Model(model);
+  if (!parsed) {
+    return undefined;
+  }
+  return gemini4BackendId(parsed.family, resolveGemini4Level(parsed, thinkingLevel));
+}
+
+/** Validates a Gemini 4 level against its family, reporting the allowed set on failure. */
+function resolveGemini4Level(model: Gemini4Model, override?: string): Gemini4Level {
+  const level = (override ?? model.level ?? GEMINI4_DEFAULT_LEVEL).toLowerCase();
+  if (!isGemini4Level(model.family, level)) {
     throw new Error(
-      `Gemini 4 Argon does not support thinking level "${level}"; use low, medium, or high.`,
+      `Gemini 4 ${gemini4FamilyLabel(model.family)} does not support thinking level "${level}"; use ${gemini4LevelsLabel(model.family)}.`,
     );
   }
-  return `gemini-4-argon-${level}`;
+  return level;
 }
 
 export function getDefaultGemini3ThinkingLevel(model: string): string {
@@ -345,18 +371,13 @@ export function resolveModelWithTier(
     return { actualModel: modelWithoutQuota.toLowerCase(), thinkingLevel: getDefaultGemini3ThinkingLevel(modelWithoutQuota), isThinkingModel: true, quotaPreference, explicitQuota };
   }
 
-  if (isGemini4ArgonModel(modelWithoutQuota)) {
-    const argonTier = modelWithoutQuota.toLowerCase().match(TIER_REGEX)?.[1];
-    const thinkingLevel = argonTier ?? "medium";
-    if (thinkingLevel !== "low" && thinkingLevel !== "medium" && thinkingLevel !== "high") {
-      throw new Error(
-        `Gemini 4 Argon does not support thinking level "${thinkingLevel}"; use low, medium, or high.`,
-      );
-    }
+  const gemini4Model = parseGemini4Model(modelWithoutQuota);
+  if (gemini4Model) {
+    const level = resolveGemini4Level(gemini4Model);
     return {
-      actualModel: `gemini-4-argon-${thinkingLevel}`,
-      thinkingLevel,
-      ...(argonTier ? { tier: thinkingLevel } : {}),
+      actualModel: gemini4BackendId(gemini4Model.family, level),
+      thinkingLevel: level,
+      ...(gemini4Model.level ? { tier: level } : {}),
       isThinkingModel: true,
       quotaPreference,
       explicitQuota,
@@ -564,7 +585,7 @@ export function resolveModelForHeaderStyle(
 
   if (headerStyle === "agy-sdk") {
     const modelWithTier = requestedModel.replace(/^antigravity-/i, "");
-    const stripped = modelWithTier.replace(/-(minimal|low|medium|high)$/i, "");
+    const stripped = modelWithTier.replace(/-(minimal|low|medium|high|xhigh)$/i, "");
     // Translate Antigravity-only ids (e.g. `gemini-3.1-pro`) to the public Gemini
     // API equivalent (`gemini-3.1-pro-preview`). Falls back to the bare stripped
     // name when no translation exists (covers `gemini-3.5-flash`, etc.).
@@ -630,8 +651,9 @@ export function resolveModelWithVariant(
 
   const budget = variantConfig.thinkingBudget;
   const isGemini3 = base.actualModel.toLowerCase().includes("gemini-3");
+  const gemini4Family = getGemini4Family(base.actualModel);
 
-  if (isGemini3 || isGemini4ArgonModel(base.actualModel)) {
+  if (isGemini3 || gemini4Family) {
     const level = budgetToGemini3Level(budget);
     const isAntigravityGemini3Pro =
       base.quotaPreference === "antigravity" &&
@@ -641,8 +663,8 @@ export function resolveModelWithVariant(
     if (isAntigravityGemini3Pro) {
       const baseModel = base.actualModel.replace(/-(low|medium|high)$/, "");
       actualModel = `${baseModel}-${level}`;
-    } else if (base.quotaPreference === "antigravity" && isGemini4ArgonModel(base.actualModel)) {
-      actualModel = `gemini-4-argon-${level}`;
+    } else if (base.quotaPreference === "antigravity" && gemini4Family) {
+      actualModel = gemini4BackendId(gemini4Family, level);
     }
 
     return {

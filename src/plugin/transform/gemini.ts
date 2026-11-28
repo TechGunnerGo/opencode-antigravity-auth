@@ -247,9 +247,82 @@ export function isGemini3Model(model: string): boolean {
   return model.toLowerCase().includes("gemini-3");
 }
 
-/** Includes tier suffixes so unsupported `minimal` can be rejected by the caller. */
-export function isGemini4ArgonModel(model: string): boolean {
-  return /^(?:antigravity-)?gemini-4-argon(?:-(?:minimal|low|medium|high))?$/i.test(model);
+// ─── Gemini 4 reasoning families ────────────────────────────────────────────
+// The OAuth backend addresses a Gemini 4 model by tier-suffixed id
+// (`gemini-4-<family>-<level>`); the public Gemini API uses the bare family id.
+// Neon and Hydrogen add a fourth "Extra" level, sent as `xhigh`; Carbon and
+// Argon stop at high. The bare id is rejected by the Antigravity backend, which
+// is why an unmapped Gemini 4 model answers 404 "Requested entity was not found".
+export const GEMINI4_FAMILIES = ["neon", "carbon", "argon", "hydrogen"] as const;
+
+export type Gemini4Family = (typeof GEMINI4_FAMILIES)[number];
+
+export type Gemini4Level = "low" | "medium" | "high" | "xhigh";
+
+/** Every family defaults to medium when the request carries no tier. */
+export const GEMINI4_DEFAULT_LEVEL: Gemini4Level = "medium";
+
+export const GEMINI4_FAMILY_LEVELS: Record<Gemini4Family, readonly Gemini4Level[]> = {
+  neon: ["low", "medium", "high", "xhigh"],
+  carbon: ["low", "medium", "high"],
+  argon: ["low", "medium", "high"],
+  hydrogen: ["low", "medium", "high", "xhigh"],
+};
+
+/**
+ * `minimal` is deliberately matched so the caller can reject it with a precise
+ * message instead of letting it fall through as an unknown model.
+ */
+const GEMINI4_MODEL_REGEX =
+  /^(?:antigravity-)?gemini-4-(neon|carbon|argon|hydrogen)(?:-(minimal|low|medium|high|xhigh))?$/i;
+
+export interface Gemini4Model {
+  family: Gemini4Family;
+  /** The tier suffix as written, before validation against the family. */
+  level?: string;
+}
+
+function isGemini4Family(value: string): value is Gemini4Family {
+  return (GEMINI4_FAMILIES as readonly string[]).includes(value);
+}
+
+/** Parses a Gemini 4 id, tier suffix included, without validating the level. */
+export function parseGemini4Model(model: string): Gemini4Model | undefined {
+  const match = GEMINI4_MODEL_REGEX.exec(model);
+  const family = match?.[1]?.toLowerCase();
+  if (!family || !isGemini4Family(family)) {
+    return undefined;
+  }
+  const level = match?.[2]?.toLowerCase();
+  return level ? { family, level } : { family };
+}
+
+/** Includes tier suffixes so unsupported levels can be rejected by the caller. */
+export function isGemini4Model(model: string): boolean {
+  return GEMINI4_MODEL_REGEX.test(model);
+}
+
+export function getGemini4Family(model: string): Gemini4Family | undefined {
+  return parseGemini4Model(model)?.family;
+}
+
+export function isGemini4Level(family: Gemini4Family, level: string): level is Gemini4Level {
+  return (GEMINI4_FAMILY_LEVELS[family] as readonly string[]).includes(level);
+}
+
+export function gemini4FamilyLabel(family: Gemini4Family): string {
+  return family.charAt(0).toUpperCase() + family.slice(1);
+}
+
+/** Renders the family's levels for error messages: "low, medium, or high". */
+export function gemini4LevelsLabel(family: Gemini4Family): string {
+  const levels = GEMINI4_FAMILY_LEVELS[family];
+  const last = levels[levels.length - 1] ?? "";
+  return `${levels.slice(0, -1).join(", ")}, or ${last}`;
+}
+
+export function gemini4BackendId(family: Gemini4Family, level: Gemini4Level): string {
+  return `gemini-4-${family}-${level}`;
 }
 
 const STRICT_SAMPLING_MODEL_REGEX =
@@ -273,7 +346,7 @@ export function sanitizeGeminiGenerationConfigForModel(
   model: string,
 ): void {
   const normalizedModel = model.replace(/^antigravity-/i, "");
-  if (!STRICT_SAMPLING_MODEL_REGEX.test(normalizedModel) && !isGemini4ArgonModel(normalizedModel)) {
+  if (!STRICT_SAMPLING_MODEL_REGEX.test(normalizedModel) && !isGemini4Model(normalizedModel)) {
     return;
   }
 
@@ -563,8 +636,8 @@ export function applyGeminiTransforms(
   if (normalizedThinking) {
     let thinkingConfig: ThinkingConfig;
 
-    if (tierThinkingLevel && (isGemini3Model(model) || isGemini4ArgonModel(model))) {
-      // Gemini 3 and Argon use thinkingLevel strings
+    if (tierThinkingLevel && (isGemini3Model(model) || isGemini4Model(model))) {
+      // Gemini 3 and the Gemini 4 families use thinkingLevel strings
       thinkingConfig = buildGemini3ThinkingConfig(
         normalizedThinking.includeThoughts ?? true,
         tierThinkingLevel,

@@ -31,8 +31,8 @@ export function accountModelAvailability(snapshot: AccountModelSnapshot | undefi
   if (models.has(id)) return id.endsWith("-disabled") ? "unavailable" : "available";
   // Public base IDs may select any advertised reasoning tier. Exact backend IDs
   // are checked again after request lowering, before any generation/warmup.
-  if (!/-(minimal|low|medium|high|max)$/.test(id) &&
-      [...models].some((entry) => entry.startsWith(`${id}-`) && /-(low|medium|high)$/.test(entry))) return "available";
+  if (!/-(minimal|low|medium|high|xhigh|max)$/.test(id) &&
+      [...models].some((entry) => entry.startsWith(`${id}-`) && /-(low|medium|high|xhigh)$/.test(entry))) return "available";
   const resolved = resolveModelWithTier(model).actualModel.toLowerCase();
   return models.has(resolved) && !resolved.endsWith("-disabled") ? "available" : "unavailable";
 }

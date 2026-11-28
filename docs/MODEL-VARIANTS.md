@@ -41,7 +41,7 @@ The plugin accepts different variant formats depending on the model family:
 | Model Family | Variant Format | Example |
 |--------------|----------------|---------|
 | **Claude** | `thinkingConfig.thinkingBudget` | `{ "thinkingConfig": { "thinkingBudget": 8192 } }` |
-| **Gemini 3** | `thinkingLevel` | `{ "thinkingLevel": "high" }` |
+| **Gemini 3 / Gemini 4** | `thinkingLevel` | `{ "thinkingLevel": "high" }` |
 | **Gemini 2.5** | `thinkingConfig.thinkingBudget` | `{ "thinkingConfig": { "thinkingBudget": 8192 } }` |
 
 ---
@@ -59,6 +59,45 @@ Gemini 3 models use string-based thinking levels. Available levels differ by mod
 
 > **Note:** The API rejects invalid levels (e.g., `"minimal"` on Pro). Configure variants accordingly.
 > Defaults are model-specific: Gemini 3.6 Flash uses `medium`, Gemini 3.5 Flash-Lite uses `minimal`, and existing plugin models retain their current defaults.
+
+### Gemini 4 Thinking Levels
+
+Gemini 4 models are addressed by a tier-suffixed backend id
+(`gemini-4-<family>-<level>`). The Antigravity backend rejects the bare family id
+with `404 Requested entity was not found`, so the plugin always appends a level.
+The level set differs per family:
+
+| Level | Neon | Hydrogen | Carbon | Argon |
+|-------|------|----------|--------|-------|
+| `low` | ✅ | ✅ | ✅ | ✅ |
+| `medium` (default) | ✅ | ✅ | ✅ | ✅ |
+| `high` | ✅ | ✅ | ✅ | ✅ |
+| `xhigh` (Extra High) | ✅ | ✅ | ❌ | ❌ |
+
+> **Note:** `xhigh` is the API value behind the **Extra** level in the Antigravity
+> model selector, exposed as `--effort xhigh` in the CLI. Carbon and Argon stop at
+> `high`. Plan availability also differs: Hydrogen is available on every plan,
+> Neon and Carbon require Pro or above, and Argon is Ultra/Enterprise only and
+> leaves the product on November 30, 2026.
+
+### Gemini 4 Hydrogen Example
+
+```json
+{
+  "antigravity-gemini-4-hydrogen": {
+    "name": "Gemini 4 Hydrogen (Antigravity)",
+    "temperature": false,
+    "limit": { "context": 1048576, "output": 65536 },
+    "modalities": { "input": ["text", "image", "pdf"], "output": ["text"] },
+    "variants": {
+      "low": { "thinkingLevel": "low" },
+      "medium": { "thinkingLevel": "medium" },
+      "high": { "thinkingLevel": "high" },
+      "xhigh": { "thinkingLevel": "xhigh" }
+    }
+  }
+}
+```
 
 ### Gemini 3 Pro Example
 
@@ -162,6 +201,8 @@ Tier-suffixed model names are still accepted:
 - `antigravity-gemini-3-pro-high`
 - `gemini-3-pro-low`
 - `gemini-3-flash-medium`
+- `antigravity-gemini-4-hydrogen-xhigh`
+- `gemini-4-argon-high`
 
 However, **we recommend using simplified model names with variants** for:
 

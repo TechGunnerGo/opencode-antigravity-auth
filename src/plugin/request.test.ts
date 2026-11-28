@@ -1585,6 +1585,75 @@ describe("Gemini 4 Argon requests", () => {
   });
 });
 
+describe("Gemini 4 Hydrogen requests", () => {
+  const url = (model: string) =>
+    `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse`;
+
+  it("lowers the bare Hydrogen id to its tier-suffixed backend id", () => {
+    const result = prepareAntigravityRequest(url("antigravity-gemini-4-hydrogen"), {
+      method: "POST",
+      body: JSON.stringify({ contents: [] }),
+    }, "token", "project");
+    const body = JSON.parse(result.init.body as string);
+    expect(result.effectiveModel).toBe("gemini-4-hydrogen-medium");
+    expect(body.model).toBe("gemini-4-hydrogen-medium");
+    expect(new Headers(result.init.headers).get("User-Agent")).toBe(getArgonCliUserAgent());
+    expect(body.request.generationConfig.thinkingConfig.thinkingLevel).toBe("medium");
+  });
+
+  it("honors the Extra High level carried by the model id", () => {
+    const result = prepareAntigravityRequest(url("antigravity-gemini-4-hydrogen-xhigh"), {
+      method: "POST",
+      body: JSON.stringify({ contents: [] }),
+    }, "token", "project");
+    const body = JSON.parse(result.init.body as string);
+    expect(result.effectiveModel).toBe("gemini-4-hydrogen-xhigh");
+    expect(body.model).toBe("gemini-4-hydrogen-xhigh");
+    expect(body.request.generationConfig.thinkingConfig.thinkingLevel).toBe("xhigh");
+    expect(body.request.generationConfig.thinkingConfig).not.toHaveProperty("thinkingBudget");
+  });
+
+  it("honors the Extra High level passed as a variant", () => {
+    const result = prepareAntigravityRequest(url("antigravity-gemini-4-hydrogen"), {
+      method: "POST",
+      body: JSON.stringify({
+        contents: [],
+        providerOptions: { google: { thinkingLevel: "xhigh" } },
+      }),
+    }, "token", "project");
+    const body = JSON.parse(result.init.body as string);
+    expect(result.effectiveModel).toBe("gemini-4-hydrogen-xhigh");
+    expect(body.request.generationConfig.thinkingConfig.thinkingLevel).toBe("xhigh");
+  });
+
+  it.each(["minimal", "unknown"])("rejects the unsupported %s thinking level", (level) => {
+    expect(() => prepareAntigravityRequest(url("antigravity-gemini-4-hydrogen"), {
+      method: "POST",
+      body: JSON.stringify({
+        contents: [],
+        generationConfig: { thinkingConfig: { thinkingLevel: level } },
+      }),
+    }, "token", "project")).toThrow(
+      `Gemini 4 Hydrogen does not support thinking level "${level}"; use low, medium, high, or xhigh.`,
+    );
+  });
+
+  it("partitions the signature cache by family rather than by tier", () => {
+    const contents = [{ role: "user", parts: [{ text: "hydrogen family cache" }] }];
+    const high = prepareAntigravityRequest(url("antigravity-gemini-4-hydrogen-high"), {
+      method: "POST",
+      body: JSON.stringify({ contents }),
+    }, "token", "project-A");
+    const xhigh = prepareAntigravityRequest(url("antigravity-gemini-4-hydrogen-xhigh"), {
+      method: "POST",
+      body: JSON.stringify({ contents }),
+    }, "token", "project-B");
+    expect(high.effectiveModel).toBe("gemini-4-hydrogen-high");
+    expect(xhigh.effectiveModel).toBe("gemini-4-hydrogen-xhigh");
+    expect(xhigh.sessionId).toBe(high.sessionId);
+  });
+});
+
 describe("Gemini-3 thought signature restore (sanitizeRequestPayloadForAntigravity)", () => {
   // Loop ②: For multi-turn Gemini-3 function calling, the response side caches the
   // model's thoughtSignature, but the request side previously had no Gemini path to

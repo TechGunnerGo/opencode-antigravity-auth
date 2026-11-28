@@ -1,6 +1,6 @@
 import type { ProviderModel } from "../types";
 
-export type ModelThinkingLevel = "minimal" | "low" | "medium" | "high";
+export type ModelThinkingLevel = "minimal" | "low" | "medium" | "high" | "xhigh";
 
 export interface ModelThinkingConfig {
   thinkingBudget: number;
@@ -139,6 +139,18 @@ export const OPENCODE_MODEL_DEFINITIONS: OpencodeModelDefinitions = {
       high: { thinkingLevel: "high" },
     },
   },
+  "antigravity-gemini-4-hydrogen": {
+    name: "Gemini 4 Hydrogen (Antigravity)",
+    temperature: false,
+    limit: { context: 1048576, output: 65536 },
+    modalities: DEFAULT_MODALITIES,
+    variants: {
+      low: { thinkingLevel: "low" },
+      medium: { thinkingLevel: "medium" },
+      high: { thinkingLevel: "high" },
+      xhigh: { thinkingLevel: "xhigh" },
+    },
+  },
   "antigravity-claude-sonnet-4-6": {
     name: "Claude Sonnet 4.6 (Antigravity)",
     limit: { context: 200000, output: 64000 },
@@ -196,6 +208,7 @@ export const OPENCODE_MODEL_DEFINITIONS: OpencodeModelDefinitions = {
 export const OPENCODE_ACTIVE_MODEL_DEFINITIONS: OpencodeModelDefinitions = Object.fromEntries(
   Object.entries(OPENCODE_MODEL_DEFINITIONS).filter(([id]) =>
     id === "antigravity-gemini-3.8-flash" || id === "antigravity-gemini-4-argon" ||
+    id === "antigravity-gemini-4-hydrogen" ||
     id.startsWith("antigravity-claude-") || id === "antigravity-gpt-oss-120b-medium"),
 );
 
