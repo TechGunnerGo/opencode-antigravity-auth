@@ -12,7 +12,7 @@ import { authorizeAntigravity, exchangeAntigravity } from "./antigravity/oauth";
 import type { AntigravityTokenExchangeResult } from "./antigravity/oauth";
 import { accessTokenExpired, isOAuthAuth, parseRefreshParts, formatRefreshParts } from "./plugin/auth";
 import { pressEnterToContinue, promptAddAnotherAccount, promptLoginMode, promptProjectId, type AccountStatus, type LoginMenuResult } from "./plugin/cli";
-import { ensureProjectContext } from "./plugin/project";
+import { ensureProjectContext, getProjectIdOverride } from "./plugin/project";
 import {
   startAntigravityDebugRequest, 
   logAntigravityDebugResponse,
@@ -302,7 +302,11 @@ async function modelsFromOAuthAuth(
   }
 
   const parts = parseRefreshParts(effectiveAuth.refresh);
-  const projectId = parts.managedProjectId || parts.projectId || ANTIGRAVITY_DEFAULT_PROJECT_ID;
+  const projectId =
+    getProjectIdOverride() ||
+    parts.managedProjectId ||
+    parts.projectId ||
+    ANTIGRAVITY_DEFAULT_PROJECT_ID;
   try {
     const response = await fetchAvailableModels(accessToken, projectId);
     if (response.models) {
@@ -821,6 +825,7 @@ async function verifyAccountAccess(
   }
 
   const projectId =
+    getProjectIdOverride() ??
     parsed.managedProjectId ??
     parsed.projectId ??
     account.managedProjectId ??

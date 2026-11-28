@@ -132,6 +132,8 @@ Accounts are stored in `~/.config/opencode/antigravity-accounts.json`:
 | `activeIndex` | Currently active account index |
 | `activeIndexByFamily` | Per-model-family active account (claude/gemini tracked separately) |
 
+> **Shared fallback project.** When no managed project can be discovered, the plugin falls back to a shared project (`rising-fact-p41fc`) that Google sometimes exhausts or bans. If the official Antigravity app works but the plugin returns `429 Resource has been exhausted`, pin your own project with the `ANTIGRAVITY_PROJECT_ID` environment variable (it overrides discovery and the fallback for every request path). See [Troubleshooting](TROUBLESHOOTING.md#rate-limits-shadow-bans-and-hanging-prompts).
+
 Quota and limit state (rate-limit reset times, cooldowns, cached quota) is kept in
 memory only and is not written to this file. Each process tracks its own limits, and
 they reset when the process restarts.

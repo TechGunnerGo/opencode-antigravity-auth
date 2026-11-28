@@ -221,6 +221,26 @@ Google has significantly tightened quota and rate-limit enforcement. This affect
 
 > ⚠️ **Important:** Using this plugin may increase the chance of triggering automated abuse/rate-limit protections. The upstream provider can restrict, suspend, or terminate access at their discretion. **USE AT YOUR OWN RISK.**
 
+**Check your project first — a shared fallback can fake "quota exhausted":**
+
+If the official Antigravity app answers the same account fine but the plugin returns `429 Resource has been exhausted (e.g. check quota)`, the plugin is almost certainly talking to the **shared fallback project** (`rising-fact-p41fc`) instead of your own managed project. That project is common to every plugin user and Google frequently exhausts or bans it, so it fails even though your own project (the one the app uses) has quota.
+
+Confirm it: the `[Debug Info]` block on the error ends with `Project: rising-fact-p41fc`. If so, pin your own project:
+
+```powershell
+# PowerShell — set before launching OpenCode
+$env:ANTIGRAVITY_PROJECT_ID = "<your-project-id>"
+opencode
+```
+
+```bash
+# bash/zsh
+export ANTIGRAVITY_PROJECT_ID="<your-project-id>"
+opencode
+```
+
+Find `<your-project-id>` in the Google Cloud Console (the project Antigravity provisions for you) or your Antigravity account settings. The override takes precedence over discovery and the shared fallback, and is used by every request path — the model list, the verification probe, and streaming requests.
+
 **Solutions:**
 
 <details>

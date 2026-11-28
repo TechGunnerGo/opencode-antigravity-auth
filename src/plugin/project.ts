@@ -19,6 +19,22 @@ const CODE_ASSIST_METADATA = {
   pluginType: "GEMINI",
 } as const;
 
+/**
+ * Explicit project override from the environment (`ANTIGRAVITY_PROJECT_ID`).
+ *
+ * Automatic resolution can legitimately fail: `loadCodeAssist`/`onboardUser`
+ * may not return a managed project for a given account, and the shared fallback
+ * (`ANTIGRAVITY_DEFAULT_PROJECT_ID`) is a common project that Google sometimes
+ * exhausts or bans outright. When that happens every request fails with a
+ * confusing `RESOURCE_EXHAUSTED` even though the account is fine in the official
+ * Antigravity app (which talks to the user's own project). This override lets a
+ * user pin their own managed project id and bypass the broken fallback entirely.
+ */
+export function getProjectIdOverride(): string | undefined {
+  const value = process.env.ANTIGRAVITY_PROJECT_ID?.trim();
+  return value ? value : undefined;
+}
+
 interface AntigravityUserTier {
   id?: string;
   isDefault?: boolean;
@@ -242,6 +258,14 @@ export async function ensureProjectContext(auth: OAuthAuthDetails): Promise<Proj
 
   const resolveContext = async (): Promise<ProjectContextResult> => {
     const parts = parseRefreshParts(auth.refresh);
+
+    // Explicit override wins over everything: pin the user's own managed project
+    // and never fall through to discovery or the shared fallback.
+    const overrideProjectId = getProjectIdOverride();
+    if (overrideProjectId) {
+      return { auth, effectiveProjectId: overrideProjectId };
+    }
+
     if (parts.managedProjectId) {
       return { auth, effectiveProjectId: parts.managedProjectId };
     }
@@ -260,8 +284,16 @@ export async function ensureProjectContext(auth: OAuthAuthDetails): Promise<Proj
       return { auth: updatedAuth, effectiveProjectId: managedProjectId };
     };
 
-    // Try to resolve a managed project from Antigravity if possible.
-    const loadPayload = await loadManagedProject(accessToken, parts.projectId ?? fallbackProjectId);
+    // Try to resolve a managed project from Antigravity if possible. Query
+    // WITHOUT a duetProject hint first so the backend returns the account's OWN
+    // managed project; passing the shared fallback as duetProject can make the
+    // backend resolve against that shared (often exhausted/banned) project
+    // instead of the user's. Retry with the fallback hint only if the first
+    // attempt yields nothing and the account has no explicit project.
+    let loadPayload = await loadManagedProject(accessToken, parts.projectId);
+    if (!extractManagedProjectId(loadPayload) && !parts.projectId) {
+      loadPayload = await loadManagedProject(accessToken, fallbackProjectId);
+    }
     const resolvedManagedProjectId = extractManagedProjectId(loadPayload);
 
     if (resolvedManagedProjectId) {
